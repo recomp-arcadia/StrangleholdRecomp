@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "StrangleholdRecomp",
-  "repo": "AndreAuth/StrangleholdRecomp",
+  "repo": "recomp-arcadia/StrangleholdRecomp",
   "inputs": [
     {
       "id": "game",
