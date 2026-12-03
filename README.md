@@ -1,49 +1,51 @@
 # StrangleholdRecomp
 
+[English](README.md) | [Deutsch](README_de.md)
+
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Eine **Clean-Room-konforme native PC-Rekompilierung** der Xbox-360-Version von *John Woo Presents Stranglehold* (Unreal Engine 3, Title ID `4D5707D2`) auf Basis des **ReXGlue SDK v0.12.0** (PowerPC → natives C++23).
+A **strictly Clean-Room native PC recompilation** of the Xbox 360 version of *John Woo Presents Stranglehold* (Unreal Engine 3, Title ID `4D5707D2`), built on the **ReXGlue SDK v0.12.0** (PowerPC → native C++23).
 
 ---
 
-## Rechtlicher Hinweis (Clean-Room & Bring Your Own Game)
+## Legal Notice (Clean-Room & Bring Your Own Game)
 
-> **WICHTIG:** Dieses Repository enthält **keinerlei urheberrechtlich geschützte Spieldateien, Original-Binaries (`default.xex`), Assets (`.iso`, `.xxx`, `.bik`, `.xma`, `Coalesced.ini`, Sprachpakete) oder daraus rekompilierten C++-Code (`generated/`).**
+> **IMPORTANT:** This repository contains **zero copyrighted game files, original binaries (`default.xex`), game assets (`.iso`, `.xxx`, `.bik`, `.xma`, `Coalesced.ini`, localization packs), or recompiled C++ code (`generated/`).**
 
-- Sämtlicher Code in diesem Repository ist eigenständig entwickelter Clean-Room-Host-, Konfigurations-, Validierungs-, UI- und Hook-Code.
-- Um *StrangleholdRecomp* zu bauen und zu spielen, **musst du deine eigene, legal erworbene Xbox-360-Kopie von *Stranglehold*** (als `.iso` oder lokal extrahierten Ordner) bereitstellen.
-- Die statische Rekompilierung (`rexglue codegen`) sowie das Einbinden der Spieldateien finden ausschließlich lokal auf deinem Rechner statt.
-
----
-
-## Aktuelle Features
-
-- **Natives x64-PC-Executable** (D3D12 / Vulkan Xenos-GPU-Backend, SDL3 Audio/UI/Input, persistenter Shader-/Pipeline-Cache).
-- **Clean-Room Asset-Management (BYOG):**
-  - Automatischer Windows-Setup-Wizard beim ersten Start oder manuelle Konfiguration über `config.toml`.
-  - Unterstützt **direktes ISO-Mounting** (`mount_mode = "disc_image"` via ReXGlue GDFX-Provider — kein 6,7-GiB-Duplikat nötig) sowie **vollständige lokale Extraktion** (`mount_mode = "extract"`).
-  - Strukturelle Validierung + **SHA-256-Prüfsummenabgleich** für `default.xex`.
-- **Portable Windows-App & RecompLauncher-Integration (`StrangleholdRecomp.exe`):**
-  - Clean-Room-Wrapper ohne Spieldateien (kein Repository-Clone und kein Python nötig).
-  - Unterstützt **RecompLauncher Easy Setup** (`recomplauncher.json` mit automatischem `--prepare` / `--play`, Einstellungen für Auflösung, 60 FPS und Sprache sowie Save-/Log-Verwaltung) sowie den eigenständigen GUI-Builder.
-  - Lädt das **ReXGlue SDK v0.12.0** bei Bedarf automatisch herunter, validiert deine ISO, rekompiliert `stranglehold.exe` lokal und richtet `config.toml` ein.
-- **In-Game-Einstellungsmenü (`F2`):**
-  - Live-FPS- & Frametime-Anzeige.
-  - **Framerate-Umschaltung:** `Original (30 FPS)` ↔ `60 FPS` (inkl. gezieltem UE3-`FEngineLoop::Tick`-Timing-Hook).
-  - **Auflösungs-Multiplikator:** `1x (720p)`, `2x (1440p)`, `3x (4K)`, `4x (5K)` mit direktem Neustart-Button.
-  - **Sprachauswahl:** `English (En)`, `Français (Fr)`, `Deutsch (De)`, `Español (Es)`, `Italiano (It)` mit direktem Neustart-Button.
+- All code in this repository is independently developed Clean-Room host, configuration, validation, UI, and hook code.
+- To build and play *StrangleholdRecomp*, **you must provide your own legally owned Xbox 360 copy of *Stranglehold*** (as an `.iso` disc image or a locally extracted folder).
+- Static recompilation (`rexglue codegen`) and asset mounting happen exclusively on your local machine.
 
 ---
 
-## Schnellstart für Endnutzer: RecompLauncher oder Portable Release (`StrangleholdRecomp.exe`)
+## Current Features
 
-Die einfachste Methode, um *StrangleholdRecomp* lokal aus deiner eigenen ISO zu bauen und zu spielen, ist über **[RecompLauncher](https://recomplauncher.com)** oder das portable ZIP-Release (`StrangleholdRecomp-*-Windows-x64.zip` unter **GitHub Releases**):
+- **Native x64 PC Executable** (D3D12 / Vulkan Xenos GPU backend, SDL3 audio/UI/input, persistent shader/pipeline cache).
+- **Clean-Room Asset Management (BYOG):**
+  - Automatic Windows setup wizard on first launch or manual configuration via `config.toml`.
+  - Supports **direct ISO mounting** (`mount_mode = "disc_image"` via ReXGlue GDFX provider — no 6.7 GiB duplicate needed) as well as **full local extraction** (`mount_mode = "extract"`).
+  - Structural validation + **SHA-256 checksum verification** for `default.xex`.
+- **Portable Windows App & RecompLauncher Integration (`StrangleholdRecomp.exe`):**
+  - Clean-Room wrapper with zero game assets (no repository clone and no Python required for end users).
+  - Supports **RecompLauncher Easy Setup** (`recomplauncher.json` with automatic `--prepare` / `--play`, launcher settings for resolution, 60 FPS, and language, plus save/log management) as well as a standalone GUI builder.
+  - Automatically downloads **ReXGlue SDK v0.12.0** if needed, validates your ISO, recompiles `stranglehold.exe` locally, and sets up `config.toml`.
+- **In-Game Settings Menu (`F2`):**
+  - Live FPS & frame-time display.
+  - **Frame Rate Toggle:** `Original (30 FPS)` ↔ `60 FPS` (including a targeted UE3 `FEngineLoop::Tick` timing hook).
+  - **Resolution Multiplier:** `1x (720p)`, `2x (1440p)`, `3x (4K)`, `4x (5K)` with a one-click restart button.
+  - **Language Selector:** `English (En)`, `Français (Fr)`, `Deutsch (De)`, `Español (Es)`, `Italiano (It)` with a one-click restart button.
 
-### Was wird benötigt?
-1. **RecompLauncher** (empfohlen) **oder** das entpackte **`StrangleholdRecomp-*-Windows-x64.zip`** (enthält `StrangleholdRecomp.exe` + `recomplauncher.json` — keinerlei Spieldateien).
-2. **Deine eigene Xbox-360-ISO** (oder ein lokal extrahierter Ordner) von *Stranglehold*.
-3. **Kostenlose Windows C++-Build-Tools** (einmalig installieren, falls noch nicht vorhanden):
-   - **Visual Studio Build Tools** (*Desktopentwicklung mit C++*, inkl. Windows SDK, CMake & Ninja):
+---
+
+## Quick Start for End Users: RecompLauncher or Portable Release (`StrangleholdRecomp.exe`)
+
+The easiest way to build and play *StrangleholdRecomp* locally from your own ISO is via **[RecompLauncher](https://recomplauncher.com)** or the portable ZIP release (`StrangleholdRecomp-*-Windows-x64.zip` on **GitHub Releases**):
+
+### Prerequisites
+1. **RecompLauncher** (recommended) **or** the extracted **`StrangleholdRecomp-*-Windows-x64.zip`** (contains `StrangleholdRecomp.exe` + `recomplauncher.json` — zero game files).
+2. **Your own Xbox 360 ISO** (or locally extracted folder) of *Stranglehold*.
+3. **Free Windows C++ Build Tools** (one-time install if not already present):
+   - **Visual Studio Build Tools** (*Desktop development with C++*, including Windows SDK, CMake & Ninja):
      ```powershell
      winget install Microsoft.VisualStudio.2022.BuildTools
      ```
@@ -51,111 +53,112 @@ Die einfachste Methode, um *StrangleholdRecomp* lokal aus deiner eigenen ISO zu 
      ```powershell
      winget install LLVM.LLVM
      ```
-   *(Das **ReXGlue SDK v0.12.0** wird automatisch heruntergeladen — Python oder ein Git-Clone sind nicht erforderlich.)*
+   *(The **ReXGlue SDK v0.12.0** is downloaded automatically — neither Python nor a Git clone is required.)*
 
-### Ablauf mit RecompLauncher (empfohlen)
-1. Installiere *StrangleholdRecomp* in **RecompLauncher** (oder füge den entpackten Release-Ordner über *Developer Tools → Add a build* hinzu).
-2. Wähle im Easy Setup deine Xbox-360-`.iso`-Datei (oder deinen extrahierten Spielordner) aus.
-3. RecompLauncher startet automatisch `StrangleholdRecomp.exe --prepare`, lädt bei Bedarf das ReXGlue SDK herunter, rekompiliert `stranglehold.exe` lokal in den `recompdata`-Ordner und erlaubt anschließend direkt **Play** sowie die Konfiguration von Auflösung, Framerate und Sprache im Launcher.
+### Using RecompLauncher (Recommended)
+1. Install *StrangleholdRecomp* in **RecompLauncher** (or add the extracted release folder via *Developer Tools → Add a build*).
+2. Select your Xbox 360 `.iso` file (or extracted game folder) in Easy Setup.
+3. RecompLauncher automatically runs `StrangleholdRecomp.exe --prepare`, downloads the ReXGlue SDK if needed, recompiles `stranglehold.exe` locally into `recompdata`, and lets you click **Play** as well as configure resolution, frame rate, and language directly in the launcher.
 
-### Ablauf ohne Launcher (Standalone GUI)
-1. Entpacke `StrangleholdRecomp-*-Windows-x64.zip` und starte **`StrangleholdRecomp.exe`**.
-2. Wähle unter **1. Stranglehold ISO / Folder** deine Xbox-360-`.iso`-Datei (oder deinen extrahierten Spielordner) aus.
-3. Lasse **2. ReXGlue SDK** leer, damit das SDK automatisch heruntergeladen wird (oder gib einen bereits vorhandenen lokalen SDK-Pfad an).
-4. Wähle optional **Installationsverzeichnis**, **ISO-Modus** (*Direct ISO* empfohlen), **Startsprache**, **Auflösung** (`720p`–`5K`) und ob eine **Desktop-Verknüpfung** erstellt werden soll.
-5. Klicke auf **Install & Build**. Der Builder validiert deine ISO (SHA-256), extrahiert `default.xex` lokal für `rexglue codegen`, kompiliert die Release-Version von `stranglehold.exe` (ca. 3–5 Minuten) und installiert alles spielfertig inklusive `config.toml` und Laufzeit-DLLs.
-6. Danach kannst du das Spiel direkt über **Launch Game** oder die Desktop-Verknüpfung starten.
-
----
-
-## Manueller Build aus dem Repository (Entwickler)
-
-1. **ReXGlue SDK `v0.12.0`** (z. B. installiert unter `C:\Rexglue` oder `D:\Rexglue`).
-2. **LLVM / Clang** (`clang++` mit MSVC-Target `x86_64-pc-windows-msvc`, empfohlen Clang 22+).
-3. **Visual Studio Build Tools** (MSVC-CRT/STL, Windows 10/11 SDK, CMake ≥ 3.25, Ninja).
-4. **Python 3.10+** (für die lokalen Hilfsskripte).
-5. **Deine eigene Xbox-360-ISO** (oder extrahierte Dateien) von *Stranglehold*.
+### Without a Launcher (Standalone GUI)
+1. Extract `StrangleholdRecomp-*-Windows-x64.zip` and run **`StrangleholdRecomp.exe`**.
+2. Under **1. Stranglehold ISO / Folder**, select your Xbox 360 `.iso` file (or extracted game folder).
+3. Leave **2. ReXGlue SDK** empty to download the SDK automatically (or browse to an existing local SDK directory).
+4. Optionally choose **Install Directory**, **ISO Mode** (*Direct ISO* recommended), **Language**, **Resolution** (`720p`–`5K`), and whether to create a **Desktop shortcut**.
+5. Click **Install & Build**. The builder validates your ISO (SHA-256), extracts `default.xex` locally for `rexglue codegen`, compiles the Release build of `stranglehold.exe` (approx. 3–5 minutes), and installs everything ready to play including `config.toml` and runtime DLLs.
+6. Afterwards, click **Launch Game** or use the Desktop shortcut.
 
 ---
 
-## Schritt-für-Schritt-Build-Anleitung
+## Manual Build from Repository (Developers)
 
-### 1. Umgebungsvariable für das ReXGlue SDK setzen
-Setze `REXGLUE_SDK` auf dein lokales ReXGlue-Installationsverzeichnis (PowerShell):
+1. **ReXGlue SDK `v0.12.0`** (e.g. installed at `C:\Rexglue` or `D:\Rexglue`).
+2. **LLVM / Clang** (`clang++` targeting `x86_64-pc-windows-msvc`, Clang 22+ recommended).
+3. **Visual Studio Build Tools** (MSVC CRT/STL, Windows 10/11 SDK, CMake ≥ 3.25, Ninja).
+4. **Python 3.10+** (for local helper scripts).
+5. **Your own Xbox 360 ISO** (or extracted files) of *Stranglehold*.
+
+---
+
+## Step-by-Step Build Guide
+
+### 1. Set the ReXGlue SDK environment variable
+Point `REXGLUE_SDK` to your local ReXGlue installation directory (PowerShell):
 
 ```powershell
-$env:REXGLUE_SDK = "C:\Pfad\zu\Rexglue"
+$env:REXGLUE_SDK = "C:\Path\to\Rexglue"
 ```
 
-### 2. `default.xex` lokal für `rexglue codegen` extrahieren
-Extrahiere `default.xex` aus deiner eigenen ISO in das von Git ignorierte Verzeichnis `local_game_data/`:
+### 2. Extract `default.xex` locally for `rexglue codegen`
+Extract `default.xex` from your own ISO into the gitignored `local_game_data/` directory:
 
 ```powershell
-python tools/extract_game_data.py --iso "C:\Pfad\zu\Stranglehold.iso" --out local_game_data --xex-only
+python tools/extract_game_data.py --iso "C:\Path\to\Stranglehold.iso" --out local_game_data --xex-only
 ```
 
-*(Alternativ kannst du mit `--full` alle Spieldateien lokal nach `local_game_data/` entpacken.)*
+*(Alternatively, pass `--full` to extract all game files locally into `local_game_data/`.)*
 
-### 3. Konfigurieren & Bauen (Release empfohlen)
-Das Clean-Room-Build-Skript bindet automatisch `vcvars64`, CMake, Ninja und Clang ein und startet `rexglue codegen` (Ausgabe nach `generated/default/`, von Git ignoriert) sowie den C++-Build:
+### 3. Configure & Build (Release recommended)
+The Clean-Room build script automatically initializes `vcvars64`, CMake, Ninja, and Clang, then runs `rexglue codegen` (outputting to gitignored `generated/default/`) and the C++ build:
 
 ```powershell
-# Einmalig CMake konfigurieren:
+# Configure CMake once:
 python tools/build.py --configure-only
 
-# Optimierten Release-Build erstellen (empfohlen für volle Performance):
+# Build optimized Release binary (recommended for full performance):
 python tools/build.py --build-only --config Release -j 6
 ```
 
-*(Alternativ direkt mit CMake in einer VS-Developer-Shell + Clang im `PATH`: `cmake --preset win-amd64 -DREXGLUE_SDK_DIR=<Pfad>` und `cmake --build --preset win-amd64-release`.)*
+*(Alternatively, run CMake directly in a VS Developer Shell with Clang on `PATH`: `cmake --preset win-amd64 -DREXGLUE_SDK_DIR=<path>` and `cmake --build --preset win-amd64-release`.)*
 
-Das fertige Programm liegt anschließend unter:
+The compiled binary will be placed at:
 `out/build/win-amd64/Release/stranglehold.exe`
 
-### 4. Selbsttest ausführen (optional)
-Prüft das BYOG-Asset-Management auf saubere Fehlerbehandlung bei fehlenden/defekten Dateien (und validiert optional deine lokale ISO, wenn `STRANGLEHOLD_GAME_PATH` gesetzt ist):
+### 4. Run the Self-Test (Optional)
+Verifies Clean-Room BYOG asset validation and error handling (and optionally validates your local ISO when `STRANGLEHOLD_GAME_PATH` is set):
 
 ```powershell
-$env:STRANGLEHOLD_GAME_PATH = "C:\Pfad\zu\Stranglehold.iso"
+$env:STRANGLEHOLD_GAME_PATH = "C:\Path\to\Stranglehold.iso"
 .\out\build\win-amd64\Release\stranglehold_asset_selftest.exe
 ```
 
 ---
 
-## Anleitung für Endnutzer (Eigene Spieldateien einbinden)
+## End-User Guide (Using Your Own Game Files)
 
-### Option A: Geführter Setup-Wizard (empfohlen)
-1. Starte `stranglehold.exe`.
-2. Wenn noch keine `config.toml` existiert, öffnet sich automatisch der Setup-Dialog:
-   - Wähle entweder deine **Xbox-360-`.iso`-Datei** oder einen **bereits extrahierten Stranglehold-Ordner**.
-   - Bei einer ISO wähle zwischen **direktem ISO-Mount** (`disc_image`, schnell & platzsparend) oder **vollständiger Extraktion** (`extract`).
-3. Das Programm validiert deine Dateien und speichert die Einstellungen in `config.toml` neben `stranglehold.exe`.
+### Option A: Guided Setup Wizard (Recommended)
+1. Launch `stranglehold.exe`.
+2. If no `config.toml` exists yet, the setup dialog opens automatically:
+   - Select either your **Xbox 360 `.iso` file** or an **already extracted Stranglehold folder**.
+   - For an ISO, choose between **direct ISO mount** (`disc_image`, fast & space-saving) or **full extraction** (`extract`).
+3. The application validates your files and saves the configuration to `config.toml` next to `stranglehold.exe`.
 
-### Option B: Manuelle `config.toml`
-Kopiere [config.toml.example](config.toml.example) als `config.toml` neben `stranglehold.exe` und passe `source_path` an:
+### Option B: Manual `config.toml`
+Copy [config.toml.example](config.toml.example) as `config.toml` next to `stranglehold.exe` and update `source_path`:
 
 ```toml
 [assets]
-source_path = "C:/Pfad/zu/deiner/Stranglehold.iso"
+source_path = "C:/Path/to/your/Stranglehold.iso"
 data_dir = "./local_game_data"
-mount_mode = "disc_image"  # "disc_image" oder "extract"
+mount_mode = "disc_image"  # "disc_image" or "extract"
 
 [gameplay]
-fps_mode = "original"      # "original" (30 FPS) oder "60" (60 FPS)
-language = "de"            # "en", "fr", "de", "es", "it"
+fps_mode = "original"      # "original" (30 FPS) or "60" (60 FPS)
+language = "en"            # "en", "fr", "de", "es", "it"
 resolution_scale = 1       # 1 = 720p, 2 = 1440p, 3 = 4K, 4 = 5K
 ```
 
-### Nützliche Startparameter & Hotkeys
-- **`F2` (im Spiel):** Öffnet/schließt das Einstellungsmenü (FPS `Original` / `60 FPS` live umschalten, Auflösungs-Multiplikator `720p`–`5K` und Sprache `En`/`Fr`/`De`/`Es`/`It` wählen).
-- `--game-path "<Pfad>"`: Überschreibt `source_path` für den aktuellen Start.
-- `--config "<Pfad>"`: Nutzt eine alternative `config.toml`.
-- `--check-assets`: Validiert die konfigurierten Spieldateien ohne Spielstart.
-- `--no-wizard`: Deaktiviert den GUI-Setup-Dialog (bricht bei fehlenden Dateien mit Anleitung ab).
+### Useful CLI Flags & Hotkeys
+- **`F2` (in-game):** Opens/closes the Settings menu (toggle `Original` / `60 FPS` live, choose resolution multiplier `720p`–`5K` and language `En`/`Fr`/`De`/`Es`/`It`).
+- `--game-path "<path>"` / `--game "<path>"`: Overrides `source_path` for the current launch.
+- `--config "<path>"`: Uses a custom `config.toml` path.
+- `--data "<path>"`: Redirects user saves, logs, shader cache, and `config.toml` into `<path>` (also honored via `RECOMPLAUNCHER_DATA`).
+- `--check-assets`: Validates the configured game files without launching the game.
+- `--no-wizard`: Disables the GUI setup dialog (exits with guidance if files are missing).
 
 ---
 
-## Weiterführende Dokumentation
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Clean-Room-Architektur, Verzeichnisstruktur & Phasenplan
-- [ANALYSIS_LOG.md](ANALYSIS_LOG.md) — Ergebnisse der statischen ReXGlue-Analyse (`104.222` Funktionen, `240` Importe)
-- [ROADMAP.md](ROADMAP.md) — Offene Punkte & geplante Verbesserungen
+## Further Documentation
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Clean-Room architecture, directory layout & phase plan
+- [ANALYSIS_LOG.md](ANALYSIS_LOG.md) — Static ReXGlue analysis results (`104,222` functions, `240` imports)
+- [ROADMAP.md](ROADMAP.md) — Open items & planned improvements

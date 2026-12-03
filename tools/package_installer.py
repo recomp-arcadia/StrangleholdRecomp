@@ -41,6 +41,7 @@ ROOT_ALLOWED_FILES = {
     "CMakeLists.txt",
     "CMakePresets.json",
     "README.md",
+    "README_de.md",
     "ROADMAP.md",
     "config.toml.example",
     "recomplauncher.json",
