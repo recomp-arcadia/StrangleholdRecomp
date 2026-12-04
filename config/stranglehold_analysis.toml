@@ -1,0 +1,16 @@
+# Clean-Room analysis overrides for John Woo Presents Stranglehold (Title ID 4D5707D2).
+# Included from stranglehold_manifest.toml via `includes = ["config/stranglehold_analysis.toml"]`.
+#
+# Use this file for:
+#   - Manual function boundaries / sizes if any UE3/Bink/Havok functions fail to seal
+#   - Manual switch/jump-table definitions for unresolved indirect branches
+#   - SDK shim bindings (see `rexglue list shim`)
+#
+# Initial baseline analysis (ReXGlue v0.12.0) sealed 104,222 / 104,222 functions
+# with 0 unsealed functions and 0 missing kernel/XAM imports.
+
+# Native host setjmp/longjmp unwinding (used by statically linked D3DX libjpeg/libpng
+# and 5 other guest functions; fixes 0xC0000005 at sub_8243C230 when Splash.png is
+# probed by the JPEG decoder before falling through to PNG).
+setjmp_address = 0x82CB6E90
+longjmp_address = 0x82CB6A10

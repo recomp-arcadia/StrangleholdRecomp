@@ -1,0 +1,135 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "StrangleholdRecomp",
+  "repo": "recomp-arcadia/StrangleholdRecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Xbox 360 copy of John Woo Presents Stranglehold (.iso disc image or extracted folder with default.xex).",
+      "help": "Needs your own legally owned Xbox 360 copy. Validated locally by Title ID 4D5707D2.",
+      "formats": [
+        { "type": "file", "extensions": ["iso"] },
+        { "type": "folder" }
+      ],
+      "check": {
+        "ids": ["4D5707D2"]
+      }
+    }
+  ],
+  "start": {
+    "program": ["StrangleholdRecomp.exe"],
+    "args": ["--play", "--game={input:game}", "--data={data}"]
+  },
+  "prepare": {
+    "program": ["StrangleholdRecomp.exe"],
+    "args": ["--prepare", "--game={input:game}", "--data={data}"],
+    "label": "Recompiling Stranglehold from your Xbox 360 copy",
+    "done": [
+      "{data}/build/stranglehold.exe",
+      "{data}/build/build_version.txt"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        { "path": "{data}/config.toml" }
+      ],
+      "game_path": "assets/source_path",
+      "ensure": {
+        "assets/mount_mode": "\"disc_image\""
+      },
+      "new": {
+        "gameplay/fps_mode": "\"original\"",
+        "gameplay/language": "\"en\"",
+        "gameplay/resolution_scale": "1"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "Internal rendering resolution multiplier. 720p is the Xbox 360 original.",
+      "choices": [
+        { "label": "720p (Original)", "set": { "gameplay/resolution_scale": "1" } },
+        { "label": "1440p (2x)", "set": { "gameplay/resolution_scale": "2" } },
+        { "label": "4K (3x)", "set": { "gameplay/resolution_scale": "3" } },
+        { "label": "5K (4x)", "set": { "gameplay/resolution_scale": "4" } }
+      ],
+      "defaults": { "gameplay/resolution_scale": "1" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame rate",
+      "help": "Original matches the Xbox 360 30 FPS cap. 60 FPS unlocks the Unreal Engine 3 frame limiter.",
+      "choices": [
+        { "label": "Original (30 FPS)", "set": { "gameplay/fps_mode": "\"original\"" } },
+        { "label": "60 FPS", "set": { "gameplay/fps_mode": "\"60\"" } }
+      ],
+      "defaults": { "gameplay/fps_mode": "\"original\"" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "In-game text and voice language (depends on your disc's included regions).",
+      "choices": [
+        { "label": "English", "set": { "gameplay/language": "\"en\"" } },
+        { "label": "Français", "set": { "gameplay/language": "\"fr\"" } },
+        { "label": "Deutsch", "set": { "gameplay/language": "\"de\"" } },
+        { "label": "Español", "set": { "gameplay/language": "\"es\"" } },
+        { "label": "Italiano", "set": { "gameplay/language": "\"it\"" } }
+      ],
+      "defaults": { "gameplay/language": "\"en\"" }
+    },
+    {
+      "id": "mount_mode",
+      "label": "ISO mount mode",
+      "help": "Direct ISO mounts the disc image without duplicating 6.7 GiB. Extract copies all files into the data folder.",
+      "group": "Advanced",
+      "advanced": true,
+      "choices": [
+        { "label": "Direct ISO (recommended)", "set": { "assets/mount_mode": "\"disc_image\"" } },
+        { "label": "Extract all files", "set": { "assets/mount_mode": "\"extract\"" } }
+      ],
+      "defaults": { "assets/mount_mode": "\"disc_image\"" }
+    }
+  ],
+  "groups": [
+    { "id": "Advanced", "advanced": true }
+  ],
+  "saves": [
+    "{data}/user",
+    "{data}/config.toml"
+  ],
+  "folders": {
+    "saves": [
+      { "path": "{data}/user" }
+    ],
+    "logs": [
+      { "path": "{data}/logs" }
+    ],
+    "cache": [
+      { "path": "{data}/cache" }
+    ]
+  },
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your Stranglehold save files.", "open": "saves" },
+    { "id": "logs", "label": "Logs", "help": "Log files from recent runs.", "open": "logs" },
+    { "id": "cache", "label": "Shader cache", "help": "Compiled shaders cached for faster loading. Clearing only helps if graphics look wrong after an update.", "clear": "cache/shaders" }
+  ],
+  "exit_codes": {
+    "2": "Your Stranglehold game files could not be validated. Check your ISO or extracted folder in Easy Setup.",
+    "3": "Stranglehold has not been built yet. Run Set Up to compile stranglehold.exe from your copy."
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d12": "12_0"
+      }
+    }
+  }
+}

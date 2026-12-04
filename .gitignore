@@ -1,0 +1,105 @@
+# ==============================================================================
+# 1. Generierter ReXGlue-Code (NIEMALS einchecken!)
+# ==============================================================================
+generated/
+**/generated/
+*.recomp.cpp
+*.recomp.h
+codegen.build.stamp
+*.d
+
+# ==============================================================================
+# 2. Spieldateien, Disc-Images, Container & extrahierte Assets (Clean-Room!)
+# ==============================================================================
+# Verzeichnisse fuer lokale Spieldateien / Dumps (root-relativ, damit src/assets/ getrackt bleibt!)
+/assets/
+/game/
+/local_game/
+/local_game_data/
+/extracted/
+/dump/
+/dumps/
+/iso/
+/isos/
+StrangleholdGame/
+Splash/
+$SystemUpdate/
+
+# Xbox 360 Binaries, Images & Container
+*.iso
+*.xiso
+*.xex
+*.xex2
+*.xbe
+*.god
+*.stfs
+*.svod
+*.gdfx
+*.xcp
+*.bin
+*.img
+
+# Unreal Engine 3 Pakete, Configs & Lokalisierung
+*.xxx
+*.upk
+*.u
+*.umap
+*.tfc
+*.pcc
+*.udk
+Coalesced.ini
+*.eng
+*.int
+*.fra
+*.ger
+*.ita
+*.spa
+
+# Audio- & Video-Assets
+*.bik
+*.bk2
+*.xma
+*.xma2
+*.xwb
+*.xsb
+*.xgs
+*.wav
+*.ogg
+*.mp3
+*.wma
+
+# Reverse-Engineering-Datenbanken & Roh-Dumps
+*.idb
+*.i64
+*.ghidra
+*.gpr
+*.gzf
+*.bndb
+*.asm
+*.disasm
+
+# ==============================================================================
+# 3. Build-Artefakte, Caches & IDE-Dateien
+# ==============================================================================
+config.toml
+build/
+out/
+cmake-build-*/
+.cache/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.obj
+*.o
+*.ilk
+*.log
+user/
+cache/
+.vs/
+.vscode/
+*.user
+*.suo
+__pycache__/
+*.pyc

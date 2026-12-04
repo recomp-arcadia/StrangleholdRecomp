@@ -1,0 +1,15 @@
+# StrangleholdRecomp - Example Local User Configuration (Bring Your Own Game)
+#
+# Copy this file to `config.toml` next to `stranglehold.exe` and point
+# `source_path` to your own Xbox 360 ISO or extracted Stranglehold directory.
+# Never commit `config.toml` or any game files to Git.
+
+[assets]
+source_path = "/path/to/your/Stranglehold.iso"
+data_dir = "./local_game_data"
+mount_mode = "disc_image"  # "disc_image" (fast, direct ISO mount) or "extract" (full local extraction)
+
+[gameplay]
+fps_mode = "original"      # "original" (30 FPS) or "60" (60 FPS)
+language = "en"            # "en", "fr", "de", "es", "it"
+resolution_scale = 1       # 1 = 720p, 2 = 1440p, 3 = 4K (2160p), 4 = 5K (2880p)
