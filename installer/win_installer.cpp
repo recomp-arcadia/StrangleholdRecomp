@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -256,6 +257,19 @@ std::string EscapePsSingleQuoted(const std::string& s) {
   return out;
 }
 
+std::wstring EscapePsSingleQuotedW(const std::wstring& s) {
+  std::wstring out;
+  out.reserve(s.size() + 8);
+  for (wchar_t c : s) {
+    if (c == L'\'') {
+      out += L"''";
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
 bool ValidateRexglueSdk(const fs::path& sdk) {
   std::error_code ec;
   return !sdk.empty() && fs::is_regular_file(sdk / "bin" / "rexglue.exe", ec) &&
@@ -316,9 +330,24 @@ std::string RunProcessCapture(const std::wstring& cmdline) {
   return output;
 }
 
+bool IsMsvcClangDir(const fs::path& bin_dir) {
+  std::error_code ec;
+  if (bin_dir.empty()) return false;
+  const fs::path clang_cxx = bin_dir / L"clang++.exe";
+  const fs::path clang_c = bin_dir / L"clang.exe";
+  if (!fs::is_regular_file(clang_cxx, ec) || !fs::is_regular_file(clang_c, ec)) {
+    return false;
+  }
+  std::string out = RunProcessCapture(L"\"" + clang_cxx.wstring() + L"\" -dumpmachine");
+  std::transform(out.begin(), out.end(), out.begin(),
+                 [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+  return out.find("msvc") != std::string::npos;
+}
+
 ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
   ToolchainPaths tc;
   std::error_code ec;
+  fs::path vs_llvm;
 
   const fs::path vswhere =
       LR"(C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe)";
@@ -350,7 +379,7 @@ ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
           vs_root / L"Common7" / L"IDE" / L"CommonExtensions" / L"Microsoft" / L"CMake" / L"Ninja";
       if (fs::is_regular_file(cand_ninja / L"ninja.exe", ec)) tc.ninja_dir = cand_ninja;
       fs::path cand_llvm = vs_root / L"VC" / L"Tools" / L"Llvm" / L"x64" / L"bin";
-      if (fs::is_regular_file(cand_llvm / L"clang++.exe", ec)) tc.llvm_bin = cand_llvm;
+      if (fs::is_regular_file(cand_llvm / L"clang++.exe", ec)) vs_llvm = cand_llvm;
     }
   }
 
@@ -384,14 +413,14 @@ ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
       tc.ninja_dir = *p;
     }
   }
-  if (auto p = SearchPathForExe(L"clang++.exe")) {
-    tc.llvm_bin = *p;
-  } else if (fs::is_regular_file(LR"(C:\Program Files\LLVM\bin\clang++.exe)", ec)) {
+  if (IsMsvcClangDir(LR"(C:\Program Files\LLVM\bin)")) {
     tc.llvm_bin = LR"(C:\Program Files\LLVM\bin)";
-  } else if (tc.llvm_bin.empty()) {
-    if (auto p = find_in_cache(L"llvm", L"bin\\clang++.exe")) {
-      tc.llvm_bin = *p;
-    }
+  } else if (!vs_llvm.empty() && IsMsvcClangDir(vs_llvm)) {
+    tc.llvm_bin = vs_llvm;
+  } else if (auto p = find_in_cache(L"llvm", L"bin\\clang++.exe"); p && IsMsvcClangDir(*p)) {
+    tc.llvm_bin = *p;
+  } else if (auto p = SearchPathForExe(L"clang++.exe"); p && IsMsvcClangDir(*p)) {
+    tc.llvm_bin = *p;
   }
 
   std::ostringstream missing;
@@ -534,13 +563,17 @@ std::optional<fs::path> DownloadRexglueSdk(const fs::path& dest_dir, const LogCa
        << "}\n"
        << "Write-Output '[SDK] Extracting ReXGlue SDK archive...'\n"
        << "if (Get-Command tar.exe -ErrorAction SilentlyContinue) {\n"
-       << "  & tar.exe -xf $zipPath -C $destDir\n"
-       << "  if ($LASTEXITCODE -ne 0) { Expand-Archive -Path $zipPath -DestinationPath $destDir -Force }\n"
+       << "  & tar.exe -xmf $zipPath -C $destDir\n"
+       << "  if ($LASTEXITCODE -ne 0) {\n"
+       << "    Expand-Archive -Path $zipPath -DestinationPath $destDir -Force\n"
+       << "    $global:LASTEXITCODE = 0\n"
+       << "  }\n"
        << "} else {\n"
        << "  Expand-Archive -Path $zipPath -DestinationPath $destDir -Force\n"
        << "}\n"
        << "Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue\n"
-       << "Write-Output '[SDK] ReXGlue SDK download and extraction complete.'\n";
+       << "Write-Output '[SDK] ReXGlue SDK download and extraction complete.'\n"
+       << "exit 0\n";
   }
 
   if (on_status) on_status("Downloading ReXGlue SDK from GitHub Releases...");
@@ -647,8 +680,9 @@ bool InstallLlvmClang(const LogCallback& on_log, const StatusCallback& on_status
     int wrc = RunCommandStreaming(wcmd, fs::temp_directory_path(ec), [&](const std::string& line) {
       if (!line.empty() && on_log) on_log(line);
     });
-    if (wrc == 0 && (SearchPathForExe(L"clang++.exe") ||
-                     fs::is_regular_file(LR"(C:\Program Files\LLVM\bin\clang++.exe)", ec))) {
+    auto path_clang = SearchPathForExe(L"clang++.exe");
+    if (wrc == 0 && (IsMsvcClangDir(LR"(C:\Program Files\LLVM\bin)") ||
+                     (path_clang && IsMsvcClangDir(*path_clang)))) {
       return true;
     }
     if (on_log) {
@@ -725,12 +759,16 @@ bool InstallPortableToolZip(const std::string& tool_name, const std::string& api
      << "}\n"
      << "Write-Output '[TOOLS] Extracting " << tool_name << "...'\n"
      << "if (Get-Command tar.exe -ErrorAction SilentlyContinue) {\n"
-     << "  & tar.exe -xf $zipPath -C $destDir\n"
-     << "  if ($LASTEXITCODE -ne 0) { Expand-Archive -Path $zipPath -DestinationPath $destDir -Force }\n"
+     << "  & tar.exe -xmf $zipPath -C $destDir\n"
+     << "  if ($LASTEXITCODE -ne 0) {\n"
+     << "    Expand-Archive -Path $zipPath -DestinationPath $destDir -Force\n"
+     << "    $global:LASTEXITCODE = 0\n"
+     << "  }\n"
      << "} else {\n"
      << "  Expand-Archive -Path $zipPath -DestinationPath $destDir -Force\n"
      << "}\n"
-     << "Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue\n";
+     << "Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue\n"
+     << "exit 0\n";
 
   int rc = 0;
   bool ok = RunTempPowerShellScript(Utf8ToWide("stranglehold_install_" + tool_name + ".ps1"),
@@ -847,21 +885,37 @@ bool ExtractEmbeddedCleanRoomSources(const fs::path& dest_dir, const LogCallback
     }
   }
 
-  std::wstring cmd;
+  int rc = -1;
+  bool tried_tar = false;
   if (SearchPathForExe(L"tar.exe")) {
-    cmd = L"tar.exe -xf \"" + temp_zip.wstring() + L"\" -C \"" + dest_dir.wstring() + L"\"";
-  } else {
-    cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "
-          L"\"Expand-Archive -Path '" +
-          temp_zip.wstring() + L"' -DestinationPath '" + dest_dir.wstring() + L"' -Force\"";
+    tried_tar = true;
+    const std::wstring tar_cmd =
+        L"tar.exe -xmf \"" + temp_zip.wstring() + L"\" -C \"" + dest_dir.wstring() + L"\"";
+    rc = RunCommandStreaming(tar_cmd, dest_dir, [&](const std::string& line) {
+      if (!line.empty() && on_log) on_log(line);
+    });
   }
 
-  int rc = RunCommandStreaming(cmd, dest_dir, [&](const std::string& line) {
-    if (!line.empty() && on_log) on_log(line);
-  });
+  bool extracted = (rc == 0 && fs::is_regular_file(dest_dir / "stranglehold_manifest.toml", ec));
+  if (!extracted) {
+    if (tried_tar && on_log) {
+      on_log("[SETUP] tar.exe extraction failed (exit code " + std::to_string(rc) +
+             "); falling back to PowerShell Expand-Archive...");
+    }
+    const std::wstring ps_cmd =
+        L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "
+        L"\"Expand-Archive -Path '" +
+        EscapePsSingleQuotedW(temp_zip.wstring()) + L"' -DestinationPath '" +
+        EscapePsSingleQuotedW(dest_dir.wstring()) + L"' -Force\"";
+    rc = RunCommandStreaming(ps_cmd, dest_dir, [&](const std::string& line) {
+      if (!line.empty() && on_log) on_log(line);
+    });
+    extracted = (rc == 0 && fs::is_regular_file(dest_dir / "stranglehold_manifest.toml", ec));
+  }
+
   fs::remove(temp_zip, ec);
 
-  if (rc != 0 || !fs::is_regular_file(dest_dir / "stranglehold_manifest.toml", ec)) {
+  if (!extracted) {
     error_out = "Failed to extract embedded Clean-Room build sources (exit code " +
                 std::to_string(rc) + ").";
     return false;
@@ -909,6 +963,39 @@ fs::path ResolveSafeVcvarsTempDir(const fs::path& temp_dir) {
 int RunCmakeBuild(const ToolchainPaths& tc, const fs::path& project_root, const fs::path& sdk_root,
                   const LogCallback& on_log, const CompileProgressCallback& on_compile_progress) {
   std::error_code ec;
+  const fs::path clang_c = tc.llvm_bin / L"clang.exe";
+  const fs::path clang_cxx = tc.llvm_bin / L"clang++.exe";
+  const fs::path build_dir = project_root / L"out" / L"build" / L"win-amd64";
+  const fs::path cache_file = build_dir / L"CMakeCache.txt";
+  if (fs::is_regular_file(cache_file, ec)) {
+    auto normalize_path = [](std::string s) {
+      std::replace(s.begin(), s.end(), '\\', '/');
+      std::transform(s.begin(), s.end(), s.begin(),
+                     [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+      return s;
+    };
+    const std::string expected_cxx = normalize_path(clang_cxx.generic_string());
+    std::string cached_cxx;
+    std::ifstream cf(cache_file);
+    std::string line;
+    while (std::getline(cf, line)) {
+      constexpr std::string_view kPrefix1 = "CMAKE_CXX_COMPILER:FILEPATH=";
+      constexpr std::string_view kPrefix2 = "CMAKE_CXX_COMPILER:STRING=";
+      if (line.rfind(kPrefix1, 0) == 0) {
+        cached_cxx = normalize_path(line.substr(kPrefix1.size()));
+        break;
+      }
+      if (line.rfind(kPrefix2, 0) == 0) {
+        cached_cxx = normalize_path(line.substr(kPrefix2.size()));
+        break;
+      }
+    }
+    if (cached_cxx.empty() || cached_cxx != expected_cxx) {
+      if (on_log) on_log("[SETUP] Clearing stale CMake build cache (compiler changed)...");
+      fs::remove_all(build_dir, ec);
+    }
+  }
+
   const unsigned int jobs = std::max(1u, std::min(std::thread::hardware_concurrency(), 6u));
   const fs::path raw_temp = fs::temp_directory_path(ec);
   const fs::path safe_vcvars_temp = ResolveSafeVcvarsTempDir(raw_temp);
@@ -928,7 +1015,9 @@ int RunCmakeBuild(const ToolchainPaths& tc, const fs::path& project_root, const 
        << tc.ninja_dir.string() << ";%PATH%\"\r\n"
        << "set \"REXGLUE_SDK=" << sdk_root.string() << "\"\r\n"
        << "echo [SETUP] Configuring CMake preset win-amd64...\r\n"
-       << "cmake --preset win-amd64 \"-DREXGLUE_SDK_DIR=" << sdk_root.generic_string() << "\"\r\n"
+       << "cmake --preset win-amd64 \"-DREXGLUE_SDK_DIR=" << sdk_root.generic_string()
+       << "\" \"-DCMAKE_C_COMPILER=" << clang_c.generic_string()
+       << "\" \"-DCMAKE_CXX_COMPILER=" << clang_cxx.generic_string() << "\"\r\n"
        << "if errorlevel 1 exit /b 1\r\n"
        << "echo [SETUP] Building Release stranglehold.exe (jobs=" << jobs << ")...\r\n"
        << "cmake --build --preset win-amd64-release --target stranglehold -j " << jobs << "\r\n"
