@@ -16,6 +16,10 @@ option(
   OFF
 )
 
+if (WIN32 AND STRANGLEHOLD_INSTALLER_ONLY)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif ()
+
 # Clean-Room BYOG asset management & configuration (no dependency on recompiled code).
 add_library(
   stranglehold_assets STATIC

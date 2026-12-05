@@ -239,6 +239,23 @@ fs::path DefaultCachedSdkDir() {
   return DefaultInstallDir() / L"rexglue-sdk";
 }
 
+fs::path DefaultToolsCacheDir() {
+  return DefaultInstallDir() / L"tools";
+}
+
+std::string EscapePsSingleQuoted(const std::string& s) {
+  std::string out;
+  out.reserve(s.size() + 8);
+  for (char c : s) {
+    if (c == '\'') {
+      out += "''";
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
 bool ValidateRexglueSdk(const fs::path& sdk) {
   std::error_code ec;
   return !sdk.empty() && fs::is_regular_file(sdk / "bin" / "rexglue.exe", ec) &&
@@ -299,17 +316,27 @@ std::string RunProcessCapture(const std::wstring& cmdline) {
   return output;
 }
 
-ToolchainPaths DetectToolchain() {
+ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
   ToolchainPaths tc;
   std::error_code ec;
 
   const fs::path vswhere =
       LR"(C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe)";
   if (fs::is_regular_file(vswhere, ec)) {
+    auto trim_ws = [](std::string& s) {
+      while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) {
+        s.pop_back();
+      }
+    };
     std::string out = RunProcessCapture(
-        L"\"" + vswhere.wstring() + L"\" -latest -products * -property installationPath");
-    while (!out.empty() && (out.back() == '\r' || out.back() == '\n' || out.back() == ' ')) {
-      out.pop_back();
+        L"\"" + vswhere.wstring() +
+        L"\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 "
+        L"-property installationPath");
+    trim_ws(out);
+    if (out.empty()) {
+      out = RunProcessCapture(
+          L"\"" + vswhere.wstring() + L"\" -latest -products * -property installationPath");
+      trim_ws(out);
     }
     if (!out.empty()) {
       fs::path vs_root(Utf8ToWide(out));
@@ -322,18 +349,38 @@ ToolchainPaths DetectToolchain() {
       fs::path cand_ninja =
           vs_root / L"Common7" / L"IDE" / L"CommonExtensions" / L"Microsoft" / L"CMake" / L"Ninja";
       if (fs::is_regular_file(cand_ninja / L"ninja.exe", ec)) tc.ninja_dir = cand_ninja;
+      fs::path cand_llvm = vs_root / L"VC" / L"Tools" / L"Llvm" / L"x64" / L"bin";
+      if (fs::is_regular_file(cand_llvm / L"clang++.exe", ec)) tc.llvm_bin = cand_llvm;
     }
   }
 
+  auto find_in_cache = [&](const fs::path& subdir, const wchar_t* rel_exe) -> std::optional<fs::path> {
+    if (tools_cache_dir.empty()) return std::nullopt;
+    const fs::path base = tools_cache_dir / subdir;
+    if (!fs::is_directory(base, ec)) return std::nullopt;
+    const fs::path direct = base / rel_exe;
+    if (fs::is_regular_file(direct, ec)) return direct.parent_path();
+    for (const auto& entry : fs::directory_iterator(base, ec)) {
+      if (!entry.is_directory(ec)) continue;
+      const fs::path nested = entry.path() / rel_exe;
+      if (fs::is_regular_file(nested, ec)) return nested.parent_path();
+    }
+    return std::nullopt;
+  };
+
   if (tc.cmake_dir.empty()) {
-    if (auto p = SearchPathForExe(L"cmake.exe")) {
+    if (auto p = find_in_cache(L"cmake", L"bin\\cmake.exe")) {
+      tc.cmake_dir = *p;
+    } else if (auto p = SearchPathForExe(L"cmake.exe")) {
       tc.cmake_dir = *p;
     } else if (fs::is_regular_file(LR"(C:\Program Files\CMake\bin\cmake.exe)", ec)) {
       tc.cmake_dir = LR"(C:\Program Files\CMake\bin)";
     }
   }
   if (tc.ninja_dir.empty()) {
-    if (auto p = SearchPathForExe(L"ninja.exe")) {
+    if (auto p = find_in_cache(L"ninja", L"ninja.exe")) {
+      tc.ninja_dir = *p;
+    } else if (auto p = SearchPathForExe(L"ninja.exe")) {
       tc.ninja_dir = *p;
     }
   }
@@ -341,12 +388,16 @@ ToolchainPaths DetectToolchain() {
     tc.llvm_bin = *p;
   } else if (fs::is_regular_file(LR"(C:\Program Files\LLVM\bin\clang++.exe)", ec)) {
     tc.llvm_bin = LR"(C:\Program Files\LLVM\bin)";
+  } else if (tc.llvm_bin.empty()) {
+    if (auto p = find_in_cache(L"llvm", L"bin\\clang++.exe")) {
+      tc.llvm_bin = *p;
+    }
   }
 
   std::ostringstream missing;
   if (tc.vcvars64.empty()) {
     missing << "  - Visual Studio Build Tools (Desktop development with C++ / MSVC + Windows SDK)\n"
-            << "    Install: winget install Microsoft.VisualStudio.2022.BuildTools\n";
+            << "    Install: winget install Microsoft.VisualStudio.2022.BuildTools --override \"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"\n";
   }
   if (tc.llvm_bin.empty()) {
     missing << "  - LLVM / Clang (clang++.exe)\n"
@@ -473,8 +524,8 @@ std::optional<fs::path> DownloadRexglueSdk(const fs::path& dest_dir, const LogCa
        << "if (-not $asset) { $asset = $release.assets | Where-Object { $_.name -match 'win' -and $_.name -match '\\.zip$' } | Select-Object -First 1 }\n"
        << "if (-not $asset) { throw 'No Windows x64 ZIP asset found in ReXGlue GitHub release.' }\n"
        << "Write-Output \"[SDK] Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)...\"\n"
-       << "$zipPath = '" << temp_zip.string() << "'\n"
-       << "$destDir = '" << dest_dir.string() << "'\n"
+       << "$zipPath = '" << EscapePsSingleQuoted(temp_zip.string()) << "'\n"
+       << "$destDir = '" << EscapePsSingleQuoted(dest_dir.string()) << "'\n"
        << "if (Get-Command curl.exe -ErrorAction SilentlyContinue) {\n"
        << "  & curl.exe -fL --retry 3 -o $zipPath $asset.browser_download_url\n"
        << "  if ($LASTEXITCODE -ne 0) { throw \"curl.exe failed with exit code $LASTEXITCODE\" }\n"
@@ -515,6 +566,234 @@ std::optional<fs::path> DownloadRexglueSdk(const fs::path& dest_dir, const LogCa
     return std::nullopt;
   }
   return found;
+}
+
+bool RunTempPowerShellScript(const std::wstring& filename, const std::string& script_body,
+                             const fs::path& cwd, const LogCallback& on_log,
+                             int& exit_code_out) {
+  std::error_code ec;
+  const fs::path temp_ps1 = fs::temp_directory_path(ec) / filename;
+  {
+    std::ofstream ps(temp_ps1, std::ios::trunc);
+    if (!ps) {
+      exit_code_out = -1;
+      return false;
+    }
+    ps << script_body;
+  }
+  const std::wstring cmd =
+      L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + temp_ps1.wstring() + L"\"";
+  exit_code_out = RunCommandStreaming(cmd, cwd.empty() ? fs::temp_directory_path(ec) : cwd,
+                                      [&](const std::string& line) {
+                                        if (!line.empty() && on_log) on_log(line);
+                                      });
+  fs::remove(temp_ps1, ec);
+  return exit_code_out == 0;
+}
+
+bool InstallVsBuildTools(const LogCallback& on_log, const StatusCallback& on_status,
+                         std::string& error_out) {
+  std::error_code ec;
+  const fs::path temp_exe = fs::temp_directory_path(ec) / L"vs_buildtools.exe";
+  if (on_status) on_status("Installing Visual Studio Build Tools (MSVC + Windows SDK)...");
+  if (on_log) {
+    on_log("[TOOLS] Downloading Visual Studio Build Tools bootstrapper...");
+  }
+
+  std::ostringstream ps;
+  ps << "$ErrorActionPreference = 'Stop'\n"
+     << "$ProgressPreference = 'SilentlyContinue'\n"
+     << "$exePath = '" << EscapePsSingleQuoted(temp_exe.string()) << "'\n"
+     << "$url = 'https://aka.ms/vs/17/release/vs_buildtools.exe'\n"
+     << "if (Get-Command curl.exe -ErrorAction SilentlyContinue) {\n"
+     << "  & curl.exe -fL --retry 3 -o $exePath $url\n"
+     << "  if ($LASTEXITCODE -ne 0) { throw \"curl.exe failed with exit code $LASTEXITCODE\" }\n"
+     << "} else {\n"
+     << "  Invoke-WebRequest -Uri $url -OutFile $exePath\n"
+     << "}\n"
+     << "Write-Output '[TOOLS] Launching Visual Studio Build Tools installer (UAC prompt may appear)...'\n"
+     << "$args = @('--passive','--wait','--norestart','--nocache',"
+        "'--add','Microsoft.VisualStudio.Workload.VCTools',"
+        "'--add','Microsoft.VisualStudio.Component.VC.CMake.Project','--includeRecommended')\n"
+     << "$p = Start-Process -FilePath $exePath -ArgumentList $args -Wait -PassThru\n"
+     << "Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue\n"
+     << "Write-Output \"[TOOLS] Visual Studio Build Tools exited with code $($p.ExitCode).\"\n"
+     << "if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }\n"
+     << "exit 0\n";
+
+  int rc = 0;
+  bool ok = RunTempPowerShellScript(L"stranglehold_install_vsbt.ps1", ps.str(),
+                                    fs::temp_directory_path(ec), on_log, rc);
+  fs::remove(temp_exe, ec);
+  if (!ok) {
+    error_out = "Automatic installation of Visual Studio Build Tools failed (exit code " +
+                std::to_string(rc) +
+                "). Install Desktop development with C++ manually or re-run Setup.";
+    return false;
+  }
+  return true;
+}
+
+bool InstallLlvmClang(const LogCallback& on_log, const StatusCallback& on_status,
+                      std::string& error_out) {
+  std::error_code ec;
+  if (on_status) on_status("Installing LLVM / Clang++...");
+
+  if (SearchPathForExe(L"winget.exe")) {
+    if (on_log) on_log("[TOOLS] Installing LLVM/Clang via winget (LLVM.LLVM)...");
+    const std::wstring wcmd =
+        L"winget.exe install --id LLVM.LLVM --exact --silent "
+        L"--accept-package-agreements --accept-source-agreements";
+    int wrc = RunCommandStreaming(wcmd, fs::temp_directory_path(ec), [&](const std::string& line) {
+      if (!line.empty() && on_log) on_log(line);
+    });
+    if (wrc == 0 && (SearchPathForExe(L"clang++.exe") ||
+                     fs::is_regular_file(LR"(C:\Program Files\LLVM\bin\clang++.exe)", ec))) {
+      return true;
+    }
+    if (on_log) {
+      on_log("[TOOLS] winget LLVM install did not complete (exit code " + std::to_string(wrc) +
+             "); falling back to GitHub Releases...");
+    }
+  }
+
+  const fs::path temp_exe = fs::temp_directory_path(ec) / L"LLVM-win64.exe";
+  if (on_log) on_log("[TOOLS] Downloading LLVM/Clang installer from GitHub Releases...");
+
+  std::ostringstream ps;
+  ps << "$ErrorActionPreference = 'Stop'\n"
+     << "$ProgressPreference = 'SilentlyContinue'\n"
+     << "$headers = @{ 'User-Agent' = 'StrangleholdRecomp-Setup' }\n"
+     << "$release = Invoke-RestMethod -Uri 'https://api.github.com/repos/llvm/llvm-project/releases/latest' -Headers $headers -TimeoutSec 30\n"
+     << "$asset = $release.assets | Where-Object { $_.name -match '^LLVM-.*-win64\\.exe$' } | Select-Object -First 1\n"
+     << "if (-not $asset) { throw 'No LLVM win64 installer found in latest GitHub release.' }\n"
+     << "Write-Output \"[TOOLS] Downloading $($asset.name)...\"\n"
+     << "$exePath = '" << EscapePsSingleQuoted(temp_exe.string()) << "'\n"
+     << "if (Get-Command curl.exe -ErrorAction SilentlyContinue) {\n"
+     << "  & curl.exe -fL --retry 3 -o $exePath $asset.browser_download_url\n"
+     << "  if ($LASTEXITCODE -ne 0) { throw \"curl.exe failed with exit code $LASTEXITCODE\" }\n"
+     << "} else {\n"
+     << "  Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $exePath -Headers $headers\n"
+     << "}\n"
+     << "Write-Output '[TOOLS] Running LLVM silent installer (UAC prompt may appear)...'\n"
+     << "$p = Start-Process -FilePath $exePath -ArgumentList @('/S') -Wait -PassThru\n"
+     << "Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue\n"
+     << "if ($p.ExitCode -ne 0) { exit $p.ExitCode }\n"
+     << "exit 0\n";
+
+  int rc = 0;
+  bool ok = RunTempPowerShellScript(L"stranglehold_install_llvm.ps1", ps.str(),
+                                    fs::temp_directory_path(ec), on_log, rc);
+  fs::remove(temp_exe, ec);
+  if (!ok) {
+    error_out = "Automatic installation of LLVM/Clang failed (exit code " + std::to_string(rc) +
+                "). Install LLVM manually (`winget install LLVM.LLVM`).";
+    return false;
+  }
+  return true;
+}
+
+bool InstallPortableToolZip(const std::string& tool_name, const std::string& api_url,
+                            const std::string& asset_regex, const fs::path& dest_dir,
+                            const LogCallback& on_log, std::string& error_out) {
+  std::error_code ec;
+  fs::create_directories(dest_dir, ec);
+  if (ec) {
+    error_out = "Failed to create " + tool_name + " directory: " + ec.message();
+    return false;
+  }
+  const fs::path temp_zip =
+      fs::temp_directory_path(ec) / Utf8ToWide("stranglehold_" + tool_name + ".zip");
+
+  std::ostringstream ps;
+  ps << "$ErrorActionPreference = 'Stop'\n"
+     << "$ProgressPreference = 'SilentlyContinue'\n"
+     << "$headers = @{ 'User-Agent' = 'StrangleholdRecomp-Setup' }\n"
+     << "$release = Invoke-RestMethod -Uri '" << api_url << "' -Headers $headers -TimeoutSec 30\n"
+     << "$asset = $release.assets | Where-Object { $_.name -match '" << asset_regex
+     << "' } | Select-Object -First 1\n"
+     << "if (-not $asset) { throw 'No matching Windows x64 archive found in " << tool_name
+     << " release.' }\n"
+     << "Write-Output \"[TOOLS] Downloading $($asset.name)...\"\n"
+     << "$zipPath = '" << EscapePsSingleQuoted(temp_zip.string()) << "'\n"
+     << "$destDir = '" << EscapePsSingleQuoted(dest_dir.string()) << "'\n"
+     << "if (Get-Command curl.exe -ErrorAction SilentlyContinue) {\n"
+     << "  & curl.exe -fL --retry 3 -o $zipPath $asset.browser_download_url\n"
+     << "  if ($LASTEXITCODE -ne 0) { throw \"curl.exe failed with exit code $LASTEXITCODE\" }\n"
+     << "} else {\n"
+     << "  Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -Headers $headers\n"
+     << "}\n"
+     << "Write-Output '[TOOLS] Extracting " << tool_name << "...'\n"
+     << "if (Get-Command tar.exe -ErrorAction SilentlyContinue) {\n"
+     << "  & tar.exe -xf $zipPath -C $destDir\n"
+     << "  if ($LASTEXITCODE -ne 0) { Expand-Archive -Path $zipPath -DestinationPath $destDir -Force }\n"
+     << "} else {\n"
+     << "  Expand-Archive -Path $zipPath -DestinationPath $destDir -Force\n"
+     << "}\n"
+     << "Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue\n";
+
+  int rc = 0;
+  bool ok = RunTempPowerShellScript(Utf8ToWide("stranglehold_install_" + tool_name + ".ps1"),
+                                    ps.str(), dest_dir, on_log, rc);
+  fs::remove(temp_zip, ec);
+  if (!ok) {
+    error_out = "Automatic download of portable " + tool_name + " failed (exit code " +
+                std::to_string(rc) + ").";
+    return false;
+  }
+  return true;
+}
+
+bool InstallPortableCmake(const fs::path& tools_cache_dir, const LogCallback& on_log,
+                          const StatusCallback& on_status, std::string& error_out) {
+  if (on_status) on_status("Downloading portable CMake...");
+  return InstallPortableToolZip("cmake", "https://api.github.com/repos/Kitware/CMake/releases/latest",
+                                "^cmake-.*-windows-x86_64\\.zip$", tools_cache_dir / L"cmake",
+                                on_log, error_out);
+}
+
+bool InstallPortableNinja(const fs::path& tools_cache_dir, const LogCallback& on_log,
+                          const StatusCallback& on_status, std::string& error_out) {
+  if (on_status) on_status("Downloading portable Ninja...");
+  return InstallPortableToolZip("ninja",
+                                "https://api.github.com/repos/ninja-build/ninja/releases/latest",
+                                "^ninja-win\\.zip$", tools_cache_dir / L"ninja", on_log, error_out);
+}
+
+bool EnsureToolchainInstalled(const fs::path& tools_cache_dir, ToolchainPaths& tc,
+                              const LogCallback& on_log, const StatusCallback& on_status,
+                              const std::function<void(double, const std::string&)>& on_progress,
+                              std::string& error_out) {
+  tc = DetectToolchain(tools_cache_dir);
+  if (tc.IsComplete()) return true;
+
+  if (tc.vcvars64.empty()) {
+    if (on_progress) on_progress(0.04, "Installing Visual Studio Build Tools (C++ workload)...");
+    if (!InstallVsBuildTools(on_log, on_status, error_out)) return false;
+    tc = DetectToolchain(tools_cache_dir);
+  }
+  if (tc.llvm_bin.empty()) {
+    if (on_progress) on_progress(0.06, "Installing LLVM / Clang++...");
+    if (!InstallLlvmClang(on_log, on_status, error_out)) return false;
+    tc = DetectToolchain(tools_cache_dir);
+  }
+  if (tc.cmake_dir.empty()) {
+    if (on_progress) on_progress(0.08, "Downloading portable CMake...");
+    if (!InstallPortableCmake(tools_cache_dir, on_log, on_status, error_out)) return false;
+    tc = DetectToolchain(tools_cache_dir);
+  }
+  if (tc.ninja_dir.empty()) {
+    if (on_progress) on_progress(0.09, "Downloading portable Ninja...");
+    if (!InstallPortableNinja(tools_cache_dir, on_log, on_status, error_out)) return false;
+    tc = DetectToolchain(tools_cache_dir);
+  }
+
+  if (!tc.IsComplete()) {
+    error_out = "Required build tools are still missing after installation:\n\n" +
+                tc.missing_report;
+    return false;
+  }
+  return true;
 }
 
 bool CreateDesktopShortcut(const fs::path& target_exe, const fs::path& work_dir) {
@@ -732,16 +1011,22 @@ void RunInstallerWorker(HWND hwnd, BuildJobConfig job) {
     }
   }
 
-  ToolchainPaths tc = DetectToolchain();
-  if (!tc.IsComplete()) {
-    PostLog(hwnd, "Missing build tools:\n" + tc.missing_report);
-    finish(false,
-           "Required build tools are missing to compile stranglehold.exe locally:\n\n" +
-               tc.missing_report);
+  ToolchainPaths tc;
+  std::string tc_err;
+  if (!EnsureToolchainInstalled(
+          DefaultToolsCacheDir(), tc, [&](const std::string& line) { PostLog(hwnd, line); },
+          [&](const std::string& st) { PostStatus(hwnd, st); },
+          [&](double frac, const std::string& label) {
+            PostProgress(hwnd, std::clamp(static_cast<int>(frac * 80.0), 3, 7));
+            PostStatus(hwnd, label);
+          },
+          tc_err)) {
+    PostLog(hwnd, "ERROR: " + tc_err);
+    finish(false, tc_err);
     return;
   }
   PostLog(hwnd, "Toolchain OK: VS Build Tools, Clang++, CMake, and Ninja detected.");
-  PostProgress(hwnd, 6);
+  PostProgress(hwnd, 8);
 
   // 2. Resolve or automatically download ReXGlue SDK
   fs::path sdk_root;
@@ -1009,12 +1294,14 @@ int RunPrepareMode(const fs::path& game_path, const fs::path& cli_data_dir,
   const fs::path temp_build_src = fs::temp_directory_path(ec) / L"stranglehold_build_src";
   fs::remove_all(temp_build_src, ec);
 
-  ToolchainPaths tc = DetectToolchain();
-  if (!tc.IsComplete()) {
-    WriteStderrLine("Required build tools are missing to compile stranglehold.exe locally:");
-    WriteStderrLine(tc.missing_report);
-    WriteStderrLine(
-        "Install Visual Studio Build Tools (C++ workload) and LLVM/Clang, then run Set Up again.");
+  const fs::path tools_cache_dir = data_dir / "cache" / "tools";
+  ToolchainPaths tc;
+  std::string tc_err;
+  if (!EnsureToolchainInstalled(
+          tools_cache_dir, tc, [](const std::string& line) { WriteStdoutLine(line); },
+          [](const std::string&) {},
+          [](double frac, const std::string& label) { EmitProgress(frac, label); }, tc_err)) {
+    WriteStderrLine(tc_err);
     return 1;
   }
 
@@ -1033,7 +1320,7 @@ int RunPrepareMode(const fs::path& game_path, const fs::path& cli_data_dir,
     if (auto cached = FindExtractedSdkRoot(cache_sdk_dir)) sdk_root = *cached;
   }
   if (sdk_root.empty()) {
-    EmitProgress(0.08, "Downloading ReXGlue SDK v0.12.0...");
+    EmitProgress(0.10, "Downloading ReXGlue SDK v0.12.0...");
     std::string dl_err;
     auto downloaded = DownloadRexglueSdk(
         cache_sdk_dir, [](const std::string& line) { WriteStdoutLine(line); },
@@ -1342,7 +1629,7 @@ void CreateUiControls(HWND hwnd) {
   add_ctrl(L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, WS_EX_CLIENTEDGE,
            16, y, 650, 200, kIdEditLog, g_app.font_mono);
 
-  ToolchainPaths tc = DetectToolchain();
+  ToolchainPaths tc = DetectToolchain(DefaultToolsCacheDir());
   if (g_app.project_root.empty()) {
     AppendLogText(hwnd, "Mode: Standalone installer (Clean-Room build sources embedded).");
   } else {
@@ -1355,7 +1642,9 @@ void CreateUiControls(HWND hwnd) {
   if (tc.IsComplete()) {
     AppendLogText(hwnd, "Build toolchain detected (VS Build Tools, Clang++, CMake, Ninja).");
   } else {
-    AppendLogText(hwnd, "Note — missing build tools:\r\n" + tc.missing_report);
+    AppendLogText(hwnd,
+                  "Missing build tools will be installed automatically during setup:\r\n" +
+                      tc.missing_report);
   }
 }
 
@@ -1522,7 +1811,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int show) {
   }
 
   if (check_env) {
-    ToolchainPaths tc = DetectToolchain();
+    ToolchainPaths tc = DetectToolchain(DefaultToolsCacheDir());
     return tc.IsComplete() ? 0 : 1;
   }
   if (prepare_mode) {

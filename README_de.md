@@ -28,7 +28,7 @@ Eine **Clean-Room-konforme native PC-Rekompilierung** der Xbox-360-Version von *
 - **Portable Windows-App & RecompLauncher-Integration (`StrangleholdRecomp.exe`):**
   - Clean-Room-Wrapper ohne Spieldateien (kein Repository-Clone und kein Python nötig).
   - Unterstützt **RecompLauncher Easy Setup** (`recomplauncher.json` mit automatischem `--prepare` / `--play`, Einstellungen für Auflösung, 60 FPS und Sprache sowie Save-/Log-Verwaltung) sowie den eigenständigen GUI-Builder.
-  - Lädt das **ReXGlue SDK v0.12.0** bei Bedarf automatisch herunter, validiert deine ISO, rekompiliert `stranglehold.exe` lokal und richtet `config.toml` ein.
+  - Installiert fehlende Windows-C++-Build-Tools (**Visual Studio Build Tools**, **LLVM/Clang**, **CMake**, **Ninja**) sowie das **ReXGlue SDK v0.12.0** bei Bedarf automatisch, validiert deine ISO, rekompiliert `stranglehold.exe` lokal und richtet `config.toml` ein.
 - **In-Game-Einstellungsmenü (`F2`):**
   - Live-FPS- & Frametime-Anzeige.
   - **Framerate-Umschaltung:** `Original (30 FPS)` ↔ `60 FPS` (inkl. gezieltem UE3-`FEngineLoop::Tick`-Timing-Hook).
@@ -44,16 +44,8 @@ Die einfachste Methode, um *StrangleholdRecomp* lokal aus deiner eigenen ISO zu 
 ### Was wird benötigt?
 1. **RecompLauncher** (empfohlen) **oder** das entpackte **`StrangleholdRecomp-*-Windows-x64.zip`** (enthält `StrangleholdRecomp.exe` + `recomplauncher.json` — keinerlei Spieldateien).
 2. **Deine eigene Xbox-360-ISO** (oder ein lokal extrahierter Ordner) von *Stranglehold*.
-3. **Kostenlose Windows C++-Build-Tools** (einmalig installieren, falls noch nicht vorhanden):
-   - **Visual Studio Build Tools** (*Desktopentwicklung mit C++*, inkl. Windows SDK, CMake & Ninja):
-     ```powershell
-     winget install Microsoft.VisualStudio.2022.BuildTools
-     ```
-   - **LLVM / Clang**:
-     ```powershell
-     winget install LLVM.LLVM
-     ```
-   *(Das **ReXGlue SDK v0.12.0** wird automatisch heruntergeladen — Python oder ein Git-Clone sind nicht erforderlich.)*
+3. **Windows-C++-Build-Tools & ReXGlue SDK (automatisch):**
+   - Falls **Visual Studio Build Tools (C++-Workload)**, **LLVM/Clang**, **CMake**, **Ninja** oder das **ReXGlue SDK v0.12.0** fehlen, installiert bzw. lädt `StrangleholdRecomp.exe` diese beim Setup automatisch nach (für VS Build Tools / LLVM erscheint ggf. einmalig eine Windows-UAC-Abfrage; Python oder ein Git-Clone sind nicht erforderlich).
 
 ### Ablauf mit RecompLauncher (empfohlen)
 1. Installiere *StrangleholdRecomp* in **RecompLauncher** (oder füge den entpackten Release-Ordner über *Developer Tools → Add a build* hinzu).
