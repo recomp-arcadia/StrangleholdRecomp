@@ -912,6 +912,13 @@ int RunPlayMode(const fs::path& game_path, const fs::path& cli_data_dir,
   if (IsRunningUnderRecompLauncher() || !game_path.empty()) {
     args.push_back("--no-wizard");
   }
+  bool has_force_stereo = false;
+  for (const auto& extra : forwarded_args) {
+    if (extra.rfind("--apu.force_stereo", 0) == 0) has_force_stereo = true;
+  }
+  if (!has_force_stereo) {
+    args.push_back("--apu.force_stereo=true");
+  }
   for (const auto& extra : forwarded_args) {
     args.push_back(extra);
   }
@@ -927,6 +934,9 @@ int RunPlayMode(const fs::path& game_path, const fs::path& cli_data_dir,
       ld_val += ":" + *existing_ld;
     }
     ::setenv("LD_LIBRARY_PATH", ld_val.c_str(), 1);
+    // Match PipeWire/SDL3 callback size to one 256-sample (5.3 ms) Xbox 360 XAudio frame
+    // (ReXGlue PR #636) so XMA decoding does not starve on 1024-sample PipeWire bursts.
+    ::setenv("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", "256", 0);
     if (::chdir(build_dir.c_str()) != 0) {
       std::fprintf(stderr, "Failed to chdir to %s: %s\n", build_dir.c_str(), std::strerror(errno));
       ::_exit(1);
