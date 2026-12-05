@@ -32,8 +32,9 @@ def find_vs_buildtools() -> Path | None:
 
 
 def main() -> int:
+    default_preset = "win-amd64" if sys.platform == "win32" else "linux-amd64"
     parser = argparse.ArgumentParser(description="Build helper for StrangleholdRecomp.")
-    parser.add_argument("--preset", default="win-amd64", help="CMake configure preset.")
+    parser.add_argument("--preset", default=default_preset, help="CMake configure preset.")
     parser.add_argument(
         "--config",
         default="Debug",
@@ -55,6 +56,40 @@ def main() -> int:
     )
     parser.add_argument("--verbose", action="store_true", help="Pass --verbose to cmake --build.")
     args = parser.parse_args()
+
+    if sys.platform != "win32":
+        env = os.environ.copy()
+        jobs = args.jobs if args.jobs > 0 else max(1, min(os.cpu_count() or 4, 6))
+        if args.installer_only:
+            env.pop("REXGLUE_SDK", None)
+            cfg_cmd = [
+                "cmake", "-S", ".", "-B", "out/build/ci-installer",
+                "-G", "Ninja Multi-Config", "-DSTRANGLEHOLD_INSTALLER_ONLY=ON",
+            ]
+            bld_cmd = [
+                "cmake", "--build", "out/build/ci-installer",
+                "--config", args.config,
+                "--target", "StrangleholdRecomp", "stranglehold_asset_selftest",
+                "-j", str(jobs),
+            ]
+            if args.verbose:
+                bld_cmd.append("--verbose")
+            if subprocess.run(cfg_cmd, env=env).returncode != 0:
+                return 1
+            return subprocess.run(bld_cmd, env=env).returncode
+
+        if args.sdk and Path(args.sdk).is_dir():
+            env["REXGLUE_SDK"] = args.sdk
+        if not args.build_only:
+            if subprocess.run(["cmake", "--preset", args.preset], env=env).returncode != 0:
+                return 1
+        if not args.configure_only:
+            build_preset = f"{args.preset}-{args.config.lower()}"
+            bld_cmd = ["cmake", "--build", "--preset", build_preset, "-j", str(jobs)]
+            if args.verbose:
+                bld_cmd.append("--verbose")
+            return subprocess.run(bld_cmd, env=env).returncode
+        return 0
 
     vs = find_vs_buildtools()
     extra_paths: list[str] = []

@@ -6,12 +6,7 @@
 #include <fstream>
 #include <sstream>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
+#include "platform/platform_paths.h"
 
 namespace stranglehold::config {
 
@@ -146,10 +141,11 @@ const char* ResolutionScaleLabel(int scale) noexcept {
 
 std::optional<UserConfig> LoadUserConfig(const std::filesystem::path& config_path,
                                          std::string* error_out) {
-  std::ifstream fp(config_path);
+  const std::filesystem::path resolved_cfg = platform::ResolvePathCaseInsensitive(config_path);
+  std::ifstream fp(resolved_cfg);
   if (!fp) {
     if (error_out) {
-      *error_out = "Configuration file not found: " + config_path.string();
+      *error_out = "Configuration file not found: " + resolved_cfg.string();
     }
     return std::nullopt;
   }
@@ -174,9 +170,9 @@ std::optional<UserConfig> LoadUserConfig(const std::filesystem::path& config_pat
     const std::string val = UnquoteTomlString(clean.substr(eq + 1));
     if (current_section == "assets" || current_section.empty()) {
       if (key == "source_path" || key == "game_path") {
-        cfg.source_path = std::filesystem::path(val);
+        cfg.source_path = platform::NormalizeSeparators(val);
       } else if (key == "data_dir" || key == "game_root") {
-        cfg.data_dir = std::filesystem::path(val);
+        cfg.data_dir = platform::NormalizeSeparators(val);
       } else if (key == "mount_mode") {
         if (val == "extract") {
           cfg.mount_mode = MountMode::kExtract;
@@ -231,14 +227,7 @@ bool SaveUserConfig(const std::filesystem::path& config_path, const UserConfig& 
 }
 
 std::filesystem::path DefaultConfigPath() {
-#ifdef _WIN32
-  wchar_t exe_buf[MAX_PATH]{};
-  const DWORD len = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
-  if (len > 0 && len < MAX_PATH) {
-    return std::filesystem::path(exe_buf).parent_path() / "config.toml";
-  }
-#endif
-  return std::filesystem::current_path() / "config.toml";
+  return platform::GetPortableOrXdgBaseDir() / "config.toml";
 }
 
 std::filesystem::path DefaultDataDir(const std::filesystem::path& config_path) {

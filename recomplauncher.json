@@ -130,6 +130,12 @@
       "graphics": {
         "d3d12": "12_0"
       }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": {
+        "vulkan": "1.3"
+      }
     }
   }
 }

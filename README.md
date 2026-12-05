@@ -20,16 +20,18 @@ A **strictly Clean-Room native PC recompilation** of the Xbox 360 version of *Jo
 
 ## Current Features
 
-- **Native x64 PC Executable** (D3D12 / Vulkan Xenos GPU backend, SDL3 audio/UI/input, persistent shader/pipeline cache).
+- **Native x64 PC Executable (Windows & Linux / Steam Deck):**
+  - **Windows x64:** D3D12 / Vulkan Xenos GPU backend, SDL3 audio/UI/input, persistent shader/pipeline cache.
+  - **Linux x86_64 / Steam Deck (SteamOS):** Native **Vulkan 1.3** + **SDL3** audio/gamepad/Steam Input support, `glibc 2.35` baseline, `$ORIGIN:$ORIGIN/lib` self-contained RPATH layout, portable or XDG (`~/.local/share/StrangleholdRecomp`) data paths, and case-insensitive asset/config resolution on `ext4`.
 - **Clean-Room Asset Management (BYOG):**
   - Automatic Windows setup wizard on first launch or manual configuration via `config.toml`.
   - Supports **direct ISO mounting** (`mount_mode = "disc_image"` via ReXGlue GDFX provider — no 6.7 GiB duplicate needed) as well as **full local extraction** (`mount_mode = "extract"`).
   - Structural validation + **SHA-256 checksum verification** for `default.xex`.
-- **Portable Windows App & RecompLauncher Integration (`StrangleholdRecomp.exe`):**
+- **Portable App & RecompLauncher Integration (`StrangleholdRecomp.exe` / `StrangleholdRecomp`):**
   - Clean-Room wrapper with zero game assets (no repository clone and no Python required for end users).
-  - Supports **RecompLauncher Easy Setup** (`recomplauncher.json` with automatic `--prepare` / `--play`, launcher settings for resolution, 60 FPS, and language, plus save/log management) as well as a standalone GUI builder.
-  - Automatically installs missing Windows C++ build tools (**Visual Studio Build Tools**, **LLVM/Clang**, **CMake**, **Ninja**) and downloads **ReXGlue SDK v0.12.0** if needed, validates your ISO, recompiles `stranglehold.exe` locally, and sets up `config.toml`.
-- **In-Game Settings Menu (`F2`):**
+  - Supports **RecompLauncher Easy Setup** (`recomplauncher.json` with automatic `--prepare` / `--play`, launcher settings for resolution, 60 FPS, and language, plus save/log management) on both **Windows** and **Linux / Steam Deck**, as well as a standalone Windows GUI builder.
+  - Automatically installs missing C++ build tools (**Visual Studio Build Tools** on Windows, **LLVM/Clang**, **CMake**, **Ninja**) and downloads **ReXGlue SDK v0.12.0** if needed, validates your ISO, recompiles `stranglehold` locally, and sets up `config.toml`.
+- **In-Game Settings Menu (`F2`, press `B` on controller to close):**
   - Live FPS & frame-time display.
   - **Frame Rate Toggle:** `Original (30 FPS)` ↔ `60 FPS` (including a targeted UE3 `FEngineLoop::Tick` timing hook).
   - **Resolution Multiplier:** `1x (720p)`, `2x (1440p)`, `3x (4K)`, `4x (5K)` with a one-click restart button.
@@ -37,28 +39,36 @@ A **strictly Clean-Room native PC recompilation** of the Xbox 360 version of *Jo
 
 ---
 
-## Quick Start for End Users: RecompLauncher or Portable Release (`StrangleholdRecomp.exe`)
+## Quick Start for End Users: RecompLauncher or Portable Release
 
-The easiest way to build and play *StrangleholdRecomp* locally from your own ISO is via **[RecompLauncher](https://recomplauncher.com)** or the portable ZIP release (`StrangleholdRecomp-*-Windows-x64.zip` on **GitHub Releases**):
+The easiest way to build and play *StrangleholdRecomp* locally from your own ISO is via **[RecompLauncher](https://recomplauncher.com)** or the portable releases on **GitHub Releases** (`StrangleholdRecomp-*-Windows-x64.zip` for Windows, `StrangleholdRecomp-*-Linux-x86_64.tar.gz` for Linux / Steam Deck):
 
 ### Prerequisites
-1. **RecompLauncher** (recommended) **or** the extracted **`StrangleholdRecomp-*-Windows-x64.zip`** (contains `StrangleholdRecomp.exe` + `recomplauncher.json` — zero game files).
+1. **RecompLauncher** (recommended) **or** the extracted release archive (`StrangleholdRecomp.exe` on Windows / `StrangleholdRecomp` on Linux + `recomplauncher.json` — zero game files).
 2. **Your own Xbox 360 ISO** (or locally extracted folder) of *Stranglehold*.
-3. **Windows C++ Build Tools & ReXGlue SDK (automatic):**
-   - If **Visual Studio Build Tools (C++ workload)**, **LLVM/Clang**, **CMake**, **Ninja**, or **ReXGlue SDK v0.12.0** are missing, `StrangleholdRecomp.exe` installs/downloads them automatically during setup (a Windows UAC prompt may appear once for VS Build Tools / LLVM; neither Python nor a Git clone is required).
+3. **C++ Build Tools & ReXGlue SDK (automatic):**
+   - On Windows, missing **Visual Studio Build Tools (C++ workload)**, **LLVM/Clang**, **CMake**, **Ninja**, and **ReXGlue SDK v0.12.0** are installed/downloaded automatically during setup (a Windows UAC prompt may appear once).
+   - On Linux / Steam Deck, `StrangleholdRecomp` caches portable **CMake**, **Ninja**, **LLVM/Clang**, and **ReXGlue SDK v0.12.0 (`linux-amd64`)** under `{data}/cache/` and limits parallel compile jobs based on available RAM. On read-only SteamOS without `/usr/include/stdio.h`, set `STRANGLEHOLD_LINUX_SYSROOT` to a portable x86_64 glibc/libstdc++ sysroot.
 
-### Using RecompLauncher (Recommended)
+### Using RecompLauncher (Windows & Linux / Steam Deck — Recommended)
 1. Install *StrangleholdRecomp* in **RecompLauncher** (or add the extracted release folder via *Developer Tools → Add a build*).
 2. Select your Xbox 360 `.iso` file (or extracted game folder) in Easy Setup.
-3. RecompLauncher automatically runs `StrangleholdRecomp.exe --prepare`, downloads the ReXGlue SDK if needed, recompiles `stranglehold.exe` locally into `recompdata`, and lets you click **Play** as well as configure resolution, frame rate, and language directly in the launcher.
+3. RecompLauncher automatically runs `StrangleholdRecomp --prepare`, downloads the ReXGlue SDK if needed, recompiles `stranglehold` locally into `recompdata`, and lets you click **Play** (with native **Vulkan 1.3** and **SDL3 / Steam Input** on Steam Deck) as well as configure resolution, frame rate, and language directly in the launcher.
 
-### Without a Launcher (Standalone GUI)
+### Without a Launcher (Windows Standalone GUI)
 1. Extract `StrangleholdRecomp-*-Windows-x64.zip` and run **`StrangleholdRecomp.exe`**.
 2. Under **1. Stranglehold ISO / Folder**, select your Xbox 360 `.iso` file (or extracted game folder).
 3. Leave **2. ReXGlue SDK** empty to download the SDK automatically (or browse to an existing local SDK directory).
 4. Optionally choose **Install Directory**, **ISO Mode** (*Direct ISO* recommended), **Language**, **Resolution** (`720p`–`5K`), and whether to create a **Desktop shortcut**.
 5. Click **Install & Build**. The builder validates your ISO (SHA-256), extracts `default.xex` locally for `rexglue codegen`, compiles the Release build of `stranglehold.exe` (approx. 3–5 minutes), and installs everything ready to play including `config.toml` and runtime DLLs.
 6. Afterwards, click **Launch Game** or use the Desktop shortcut.
+
+### Without a Launcher (Linux / Steam Deck Standalone CLI)
+```bash
+tar -xzf StrangleholdRecomp-*-Linux-x86_64.tar.gz
+./StrangleholdRecomp --prepare --game /path/to/Stranglehold.iso --data ./recompdata
+./StrangleholdRecomp --play --game /path/to/Stranglehold.iso --data ./recompdata
+```
 
 ---
 
@@ -113,6 +123,21 @@ Verifies Clean-Room BYOG asset validation and error handling (and optionally val
 $env:STRANGLEHOLD_GAME_PATH = "C:\Path\to\Stranglehold.iso"
 .\out\build\win-amd64\Release\stranglehold_asset_selftest.exe
 ```
+
+### Linux (x86_64 / Steam Deck) Developer Build
+1. Install **ReXGlue SDK `v0.12.0` (`linux-amd64`)**, **Clang 20+** (`clang++` + `lld`), **CMake ≥ 3.25**, **Ninja**, and **Python 3.10+**.
+2. Extract `default.xex`, configure, and build Release:
+   ```bash
+   export REXGLUE_SDK=/path/to/rexglue-sdk
+   python3 tools/extract_game_data.py --iso /path/to/Stranglehold.iso --out local_game_data --xex-only
+   python3 tools/build.py --preset linux-amd64 --config Release -j 4
+   ./out/build/linux-amd64/Release/stranglehold_asset_selftest
+   ```
+3. To build only the Clean-Room Linux wrapper and package a self-contained Steam Deck archive (`$ORIGIN:$ORIGIN/lib` RPATH + `readelf`/`ldd` verification):
+   ```bash
+   python3 tools/build.py --installer-only --config Release
+   bash scripts/package_linux.sh --binary out/build/ci-installer/Release/StrangleholdRecomp --version dev
+   ```
 
 ---
 

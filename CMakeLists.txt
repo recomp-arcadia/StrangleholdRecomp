@@ -27,6 +27,7 @@ add_library(
   src/assets/xdvdfs.cpp
   src/assets/asset_manager.cpp
   src/config/user_config.cpp
+  src/platform/platform_paths.cpp
 )
 target_include_directories(stranglehold_assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if (WIN32)
@@ -70,6 +71,45 @@ if (WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/win_installer.cpp")
   target_include_directories(StrangleholdRecomp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(
     StrangleholdRecomp PRIVATE stranglehold_assets comctl32 comdlg32 ole32 shell32 uuid
+  )
+elseif (UNIX AND NOT APPLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/linux_installer.cpp")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_package(Threads REQUIRED)
+  set(STRANGLEHOLD_EMBEDDED_SOURCES_H "${CMAKE_CURRENT_BINARY_DIR}/embedded_sources.h")
+  file(
+    GLOB_RECURSE STRANGLEHOLD_CLEANROOM_SRC_DEPS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/*"
+  )
+  add_custom_command(
+    OUTPUT "${STRANGLEHOLD_EMBEDDED_SOURCES_H}"
+    COMMAND
+      ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_cleanroom_sources.py"
+      --repo-root "${CMAKE_CURRENT_SOURCE_DIR}" --out "${STRANGLEHOLD_EMBEDDED_SOURCES_H}"
+    DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_cleanroom_sources.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+      "${CMAKE_CURRENT_SOURCE_DIR}/CMakePresets.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/stranglehold_manifest.toml"
+      "${CMAKE_CURRENT_SOURCE_DIR}/config.toml.example"
+      ${STRANGLEHOLD_CLEANROOM_SRC_DEPS}
+    COMMENT "Embedding Clean-Room build sources into StrangleholdRecomp"
+    VERBATIM
+  )
+  add_executable(
+    StrangleholdRecomp installer/linux_installer.cpp "${STRANGLEHOLD_EMBEDDED_SOURCES_H}"
+  )
+  target_include_directories(StrangleholdRecomp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(StrangleholdRecomp PRIVATE stranglehold_assets Threads::Threads)
+  target_link_options(
+    StrangleholdRecomp PRIVATE -Wl,--as-needed -static-libstdc++ -static-libgcc
+  )
+  set_target_properties(
+    StrangleholdRecomp
+    PROPERTIES
+      BUILD_RPATH "$ORIGIN:$ORIGIN/lib"
+      INSTALL_RPATH "$ORIGIN:$ORIGIN/lib"
+      BUILD_WITH_INSTALL_RPATH TRUE
   )
 endif ()
 
@@ -115,4 +155,13 @@ if (NOT STRANGLEHOLD_INSTALLER_ONLY)
 
   rexglue_setup_target(stranglehold)
   target_link_libraries(stranglehold PRIVATE stranglehold_common stranglehold_assets)
+  if (UNIX AND NOT APPLE)
+    set_target_properties(
+      stranglehold
+      PROPERTIES
+        BUILD_RPATH "$ORIGIN:$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN:$ORIGIN/lib"
+        INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
+  endif ()
 endif ()
