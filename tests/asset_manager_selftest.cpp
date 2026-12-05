@@ -16,6 +16,8 @@
 
 #include "assets/asset_manager.h"
 #include "config/user_config.h"
+#include "platform/memory_map.h"
+#include "platform/platform_paths.h"
 
 namespace fs = std::filesystem;
 
@@ -106,6 +108,51 @@ int main() {
               out->mount_mode == in.mount_mode && out->fps_mode == in.fps_mode &&
               out->language == in.language && out->resolution_scale == in.resolution_scale,
           "LoadUserConfig round-trip matches");
+  }
+
+  // Test 5b: Cross-platform path helpers & case-insensitive resolution
+  {
+    const fs::path exe_dir = stranglehold::platform::GetExecutableDir();
+    const fs::path base_dir = stranglehold::platform::GetPortableOrXdgBaseDir();
+    Check(!exe_dir.empty(), "GetExecutableDir returns non-empty path");
+    Check(!base_dir.empty(), "GetPortableOrXdgBaseDir returns non-empty path");
+
+    const fs::path ci_root = temp_root / "CaseTest";
+    fs::create_directories(ci_root / "StrangleholdGame" / "Config" / "Xenon" / "Cooked", ec);
+    {
+      std::ofstream f(ci_root / "StrangleholdGame" / "Config" / "Xenon" / "Cooked" /
+                          "Coalesced.ini",
+                      std::ios::binary);
+      f << "[Test]\nKey=Value\n";
+    }
+    const fs::path resolved_rel = stranglehold::platform::ResolveRelativeCaseInsensitive(
+        ci_root, {"strangleholdgame", "config", "xenon", "cooked", "coalesced.ini"});
+    Check(fs::is_regular_file(resolved_rel, ec),
+          "ResolveRelativeCaseInsensitive finds mixed-case Coalesced.ini");
+
+    const fs::path resolved_full = stranglehold::platform::ResolvePathCaseInsensitive(
+        ci_root / "strangleholdgame" / "config" / "xenon" / "cooked" / "coalesced.ini");
+    Check(fs::is_regular_file(resolved_full, ec),
+          "ResolvePathCaseInsensitive resolves mixed-case full path");
+  }
+
+  // Test 5c: Cross-platform virtual memory reservation & commit (VirtualAlloc / mmap)
+  {
+    constexpr std::size_t kTestMapSize = 64 * 1024;
+    void* mem = stranglehold::platform::ReserveVirtualMemory(nullptr, kTestMapSize);
+    Check(mem != nullptr, "ReserveVirtualMemory succeeds");
+    if (mem != nullptr) {
+      const bool committed = stranglehold::platform::CommitVirtualMemory(mem, kTestMapSize, false);
+      Check(committed, "CommitVirtualMemory succeeds");
+      if (committed) {
+        auto* bytes = static_cast<unsigned char*>(mem);
+        bytes[0] = 0x5Au;
+        bytes[kTestMapSize - 1] = 0xA5u;
+        Check(bytes[0] == 0x5Au && bytes[kTestMapSize - 1] == 0xA5u,
+              "Committed virtual memory is readable and writable");
+      }
+      stranglehold::platform::ReleaseVirtualMemory(mem, kTestMapSize);
+    }
   }
 
   // Test 6: Optional local Stranglehold ISO validation (via STRANGLEHOLD_GAME_PATH env var)

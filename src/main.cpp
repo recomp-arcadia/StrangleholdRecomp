@@ -24,6 +24,7 @@
 #include "assets/asset_manager.h"
 #include "config/user_config.h"
 #include "generated/default/stranglehold_init.h"
+#include "platform/platform_paths.h"
 #include "ui/settings_overlay.h"
 
 #ifdef _WIN32
@@ -165,8 +166,27 @@ class StrangleholdApp : public rex::app::TitleApp {
           !cache_res) {
         return cache_res;
       }
-    } else if (REX_PATHS().cache_root.Get().empty()) {
-      (void)REX_PATHS().cache_root.Set("{app.root}/cache");
+    } else {
+#if defined(__linux__)
+      if (this->root.Get().empty()) {
+        const auto base_dir = stranglehold::platform::GetPortableOrXdgBaseDir();
+        if (auto root_res = this->root.Set(base_dir); !root_res) {
+          return root_res;
+        }
+        if (REX_PATHS().cache_root.Get().empty()) {
+          if (auto cache_res = REX_PATHS().cache_root.Set(base_dir / "cache" / "shaders");
+              !cache_res) {
+            return cache_res;
+          }
+        }
+      } else if (REX_PATHS().cache_root.Get().empty()) {
+        (void)REX_PATHS().cache_root.Set("{app.root}/cache");
+      }
+#else
+      if (REX_PATHS().cache_root.Get().empty()) {
+        (void)REX_PATHS().cache_root.Set("{app.root}/cache");
+      }
+#endif
     }
     if (prepared_assets_.ok) {
       if (!prepared_assets_.host_game_root.empty()) {
@@ -193,6 +213,11 @@ class StrangleholdApp : public rex::app::TitleApp {
       return res;
     }
     if (prepared_assets_.ok) {
+#if defined(__linux__)
+      REXCPU_INFO("Linux runtime active: GPU={}, SteamDeck={}", GetGraphics().GetDriverName(),
+                  stranglehold::platform::IsSteamDeckEnvironment() ? "yes (1280x800 Gamescope)"
+                                                                   : "no");
+#endif
       stranglehold::ui::ApplyFpsMode(GetGraphics(), prepared_assets_.config.fps_mode);
 
       stranglehold::ui::SettingsOverlayContext ctx;

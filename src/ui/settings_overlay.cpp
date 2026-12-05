@@ -1,6 +1,7 @@
 // Clean-Room F2 In-Game Settings Overlay (ImGui) for StrangleholdRecomp.
 #include "ui/settings_overlay.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -28,13 +29,14 @@ class SettingsOverlay final : public rex::ui::DialogBase {
   bool WantsExclusiveInput() const override { return true; }
 
   bool Draw(ImGuiIO& io) override {
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
       return false;
     }
 
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(430.0f, 0.0f), ImGuiCond_Appearing);
+    const float max_w = std::max(280.0f, io.DisplaySize.x - 32.0f);
+    ImGui::SetNextWindowSize(ImVec2(std::min(430.0f, max_w), 0.0f), ImGuiCond_Appearing);
 
     bool open = true;
     const ImGuiWindowFlags flags =

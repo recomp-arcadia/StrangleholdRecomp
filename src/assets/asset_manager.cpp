@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "assets/sha256.h"
+#include "platform/platform_paths.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -166,7 +167,8 @@ ValidationReport ValidateExtractedDir(const std::filesystem::path& dir) {
   report.resolved_source = dir;
 
   std::error_code ec;
-  const auto xex_path = dir / "default.xex";
+  const auto xex_path =
+      platform::ResolveRelativeCaseInsensitive(dir, {"default.xex"});
   if (!std::filesystem::is_regular_file(xex_path, ec)) {
     report.errors.push_back("Missing default.xex in " + dir.string());
   } else if (!FileHasValidXex2Magic(xex_path)) {
@@ -179,13 +181,15 @@ ValidationReport ValidateExtractedDir(const std::filesystem::path& dir) {
     EvaluateXexChecksum(report);
   }
 
-  const auto coalesced = dir / "StrangleholdGame" / "Config" / "Xenon" / "Cooked" / "Coalesced.ini";
+  const auto coalesced = platform::ResolveRelativeCaseInsensitive(
+      dir, {"StrangleholdGame", "Config", "Xenon", "Cooked", "Coalesced.ini"});
   if (!std::filesystem::is_regular_file(coalesced, ec)) {
     report.errors.push_back("Missing StrangleholdGame/Config/Xenon/Cooked/Coalesced.ini in " +
                             dir.string());
   }
 
-  const auto cooked_dir = dir / "StrangleholdGame" / "CookedXenon";
+  const auto cooked_dir =
+      platform::ResolveRelativeCaseInsensitive(dir, {"StrangleholdGame", "CookedXenon"});
   if (!std::filesystem::is_directory(cooked_dir, ec)) {
     report.errors.push_back("Missing directory StrangleholdGame/CookedXenon in " + dir.string());
   } else {
@@ -201,7 +205,8 @@ ValidationReport ValidateExtractedDir(const std::filesystem::path& dir) {
     }
   }
 
-  const auto movies_dir = dir / "StrangleholdGame" / "Movies";
+  const auto movies_dir =
+      platform::ResolveRelativeCaseInsensitive(dir, {"StrangleholdGame", "Movies"});
   if (std::filesystem::is_directory(movies_dir, ec)) {
     for (const auto& it : std::filesystem::directory_iterator(movies_dir, ec)) {
       if (it.is_regular_file(ec) && EndsWithIgnoreCase(it.path().filename().string(), ".bik")) {
@@ -213,7 +218,8 @@ ValidationReport ValidateExtractedDir(const std::filesystem::path& dir) {
     report.warnings.push_back("No Bink movies (.bik) found under StrangleholdGame/Movies/.");
   }
 
-  const auto loc_dir = dir / "StrangleholdGame" / "Localization";
+  const auto loc_dir =
+      platform::ResolveRelativeCaseInsensitive(dir, {"StrangleholdGame", "Localization"});
   if (!std::filesystem::is_directory(loc_dir, ec)) {
     report.errors.push_back("Missing directory StrangleholdGame/Localization in " + dir.string());
   }
@@ -322,24 +328,26 @@ ValidationReport ValidateGameSource(const std::filesystem::path& path) {
     return report;
   }
 
+  const std::filesystem::path resolved = platform::ResolvePathCaseInsensitive(path);
   std::error_code ec;
-  if (!std::filesystem::exists(path, ec)) {
+  if (!std::filesystem::exists(resolved, ec)) {
     report.errors.push_back("Configured game path does not exist: " + path.string());
     return report;
   }
 
-  if (std::filesystem::is_regular_file(path, ec)) {
-    return ValidateIsoFile(path);
+  if (std::filesystem::is_regular_file(resolved, ec)) {
+    return ValidateIsoFile(resolved);
   }
 
-  if (std::filesystem::is_directory(path, ec)) {
+  if (std::filesystem::is_directory(resolved, ec)) {
     // If the directory directly contains default.xex, treat it as an extracted folder.
-    if (std::filesystem::is_regular_file(path / "default.xex", ec)) {
-      return ValidateExtractedDir(path);
+    if (auto xex = platform::FindChildCaseInsensitive(resolved, "default.xex");
+        xex && std::filesystem::is_regular_file(*xex, ec)) {
+      return ValidateExtractedDir(resolved);
     }
     // Otherwise check if it holds a single .iso file (e.g. a user-supplied ISO folder).
     std::vector<std::filesystem::path> isos;
-    for (const auto& it : std::filesystem::directory_iterator(path, ec)) {
+    for (const auto& it : std::filesystem::directory_iterator(resolved, ec)) {
       if (it.is_regular_file(ec) && EndsWithIgnoreCase(it.path().filename().string(), ".iso")) {
         isos.push_back(it.path());
       }
@@ -348,15 +356,15 @@ ValidationReport ValidateGameSource(const std::filesystem::path& path) {
       return ValidateIsoFile(isos.front());
     }
     if (isos.size() > 1) {
-      report.errors.push_back("Multiple .iso files found in " + path.string() +
+      report.errors.push_back("Multiple .iso files found in " + resolved.string() +
                               ". Please specify the exact .iso file path in config.toml.");
       return report;
     }
     // Fall back to extracted directory validation to emit detailed missing-file diagnostics.
-    return ValidateExtractedDir(path);
+    return ValidateExtractedDir(resolved);
   }
 
-  report.errors.push_back("Unsupported path type: " + path.string());
+  report.errors.push_back("Unsupported path type: " + resolved.string());
   return report;
 }
 
@@ -372,14 +380,19 @@ std::string FormatMissingAssetsGuidance(const std::filesystem::path& config_path
     }
     os << "\n";
   }
+#ifdef _WIN32
+  const char* exe_name = "stranglehold.exe";
+#else
+  const char* exe_name = "./stranglehold";
+#endif
   os << "So richtest du deine eigene Stranglehold-Kopie (Xbox 360) ein:\n"
-     << "  1. Starte stranglehold.exe ohne --no-wizard, um den Setup-Dialog zu nutzen, ODER\n"
+     << "  1. Starte " << exe_name << " ohne --no-wizard, um den Setup-Dialog zu nutzen, ODER\n"
      << "  2. Erstelle/bearbeite '" << config_path.string() << "' mit:\n\n"
      << "       [assets]\n"
      << "       source_path = \"/path/to/your/Stranglehold.iso\"\n"
      << "       data_dir = \"./local_game_data\"\n"
      << "       mount_mode = \"disc_image\"   # oder \"extract\"\n\n"
-     << "  3. Alternativ starte mit: stranglehold.exe --game-path \"<Pfad-zur-ISO-oder-Ordner>\"\n";
+     << "  3. Alternativ starte mit: " << exe_name << " --game-path \"<Pfad-zur-ISO-oder-Ordner>\"\n";
   return os.str();
 }
 

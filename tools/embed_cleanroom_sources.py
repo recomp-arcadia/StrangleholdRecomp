@@ -18,11 +18,12 @@ from pathlib import Path
 FORBIDDEN_EXTS = {
     ".iso", ".xiso", ".xex", ".xex2", ".xbe", ".god", ".stfs", ".svod",
     ".xxx", ".upk", ".umap", ".tfc", ".pcc", ".bik", ".bk2", ".xma", ".xma2",
-    ".exe", ".dll", ".pdb", ".lib", ".obj", ".o", ".bin", ".img",
+    ".exe", ".dll", ".so", ".pdb", ".lib", ".obj", ".o", ".bin", ".img",
     ".ger", ".eng", ".fra", ".ita", ".spa", ".int",
 }
 
 FORBIDDEN_NAMES = {
+    "stranglehold",
     "stranglehold.exe",
     "default.xex",
     "coalesced.ini",
