@@ -110,6 +110,7 @@ struct ToolchainPaths {
   fs::path ninja_bin;
   fs::path lld_bin;
   fs::path sysroot_dir;
+  fs::path gcc_toolchain_dir;
   bool has_system_headers = false;
   std::string missing_report;
 
@@ -118,6 +119,44 @@ struct ToolchainPaths {
            (has_system_headers || !sysroot_dir.empty());
   }
 };
+
+bool FindCachedSysroot(const fs::path& tools_cache_dir, fs::path& out_sysroot,
+                       fs::path& out_gcc_toolchain) {
+  if (tools_cache_dir.empty()) return false;
+  std::error_code ec;
+  const fs::path base = tools_cache_dir / "sysroot";
+  if (!fs::is_directory(base, ec)) return false;
+
+  if (fs::is_regular_file(base / "usr" / "include" / "stdio.h", ec)) {
+    out_sysroot = base;
+    out_gcc_toolchain.clear();
+    return true;
+  }
+  for (const auto& entry : fs::directory_iterator(base, ec)) {
+    if (!entry.is_directory(ec)) continue;
+    const fs::path buildroot_sysroot = entry.path() / "x86_64-buildroot-linux-gnu" / "sysroot";
+    if (fs::is_regular_file(buildroot_sysroot / "usr" / "include" / "stdio.h", ec)) {
+      const fs::path gcc_lib_dir = entry.path() / "lib" / "gcc" / "x86_64-buildroot-linux-gnu";
+      bool has_gcc13 = false;
+      for (const auto& ver : fs::directory_iterator(gcc_lib_dir, ec)) {
+        if (ver.is_directory(ec) && ver.path().filename().string().rfind("13", 0) == 0) {
+          has_gcc13 = true;
+          break;
+        }
+      }
+      if (!has_gcc13) continue;
+      out_sysroot = buildroot_sysroot;
+      out_gcc_toolchain = entry.path();
+      return true;
+    }
+    if (fs::is_regular_file(entry.path() / "usr" / "include" / "stdio.h", ec)) {
+      out_sysroot = entry.path();
+      out_gcc_toolchain.clear();
+      return true;
+    }
+  }
+  return false;
+}
 
 std::optional<fs::path> FindInToolsCache(const fs::path& tools_cache_dir, const std::string& subdir,
                                          const std::string& rel_exe) {
@@ -185,6 +224,9 @@ ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
     tc.sysroot_dir = fs::path(*sr);
   }
   tc.has_system_headers = fs::is_regular_file("/usr/include/stdio.h", ec);
+  if (!tc.has_system_headers && tc.sysroot_dir.empty()) {
+    FindCachedSysroot(tools_cache_dir, tc.sysroot_dir, tc.gcc_toolchain_dir);
+  }
 
   std::ostringstream missing;
   if (tc.clang_cxx.empty()) {
@@ -207,9 +249,9 @@ ToolchainPaths DetectToolchain(const fs::path& tools_cache_dir = {}) {
 
 int RunShellCommandStreaming(const std::string& shell_cmd, const fs::path& cwd,
                              const std::function<void(const std::string&)>& on_line) {
-  std::string full_cmd =
-      cwd.empty() ? shell_cmd : ("cd " + ShellQuote(cwd.string()) + " && " + shell_cmd);
-  full_cmd += " 2>&1";
+  std::string body =
+      cwd.empty() ? shell_cmd : ("cd " + ShellQuote(cwd.string()) + " && {\n" + shell_cmd + "\n}");
+  std::string full_cmd = "{\n" + body + "\n} 2>&1";
 
   FILE* pipe = ::popen(full_cmd.c_str(), "r");
   if (!pipe) return -1;
@@ -282,7 +324,7 @@ bool DownloadPortableTool(const std::string& tool_name, const std::string& api_u
       "TMP=$(mktemp /tmp/stranglehold_" +
       tool_name +
       "_XXXXXX)\n"
-      "curl -fL --retry 3 -o \"$TMP\" \"$URL\"\n"
+      "curl -fL --no-progress-meter --retry 3 -o \"$TMP\" \"$URL\"\n"
       "case \"$URL\" in\n"
       "  *.zip) unzip -o -q \"$TMP\" -d " +
       ShellQuote(dest_dir.string()) +
@@ -328,7 +370,7 @@ std::optional<fs::path> DownloadRexglueSdk(const fs::path& dest_dir, const LogCa
       "if [ -z \"$URL\" ]; then echo 'No Linux x86_64 ReXGlue SDK asset found' >&2; exit 1; fi\n"
       "echo \"[SDK] Downloading $URL\"\n"
       "TMP=$(mktemp /tmp/stranglehold_rexglue_XXXXXX)\n"
-      "curl -fL --retry 3 -o \"$TMP\" \"$URL\"\n"
+      "curl -fL --no-progress-meter --retry 3 -o \"$TMP\" \"$URL\"\n"
       "case \"$URL\" in\n"
       "  *.zip) unzip -o -q \"$TMP\" -d " +
       ShellQuote(dest_dir.string()) +
@@ -354,6 +396,57 @@ std::optional<fs::path> DownloadRexglueSdk(const fs::path& dest_dir, const LogCa
     return std::nullopt;
   }
   return found;
+}
+
+bool DownloadPortableSysroot(const fs::path& tools_cache_dir, const LogCallback& on_log,
+                             std::string& error_out) {
+  std::error_code ec;
+  const fs::path dest_dir = tools_cache_dir / "sysroot";
+  fs::create_directories(dest_dir, ec);
+  if (ec) {
+    error_out = "Failed to create sysroot cache directory: " + ec.message();
+    return false;
+  }
+
+  static constexpr const char* kSysrootUrl =
+      "https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/"
+      "x86-64--glibc--stable-2024.05-1.tar.xz";
+
+  const std::string script =
+      "set -e\n"
+      "echo \"[TOOLS] Downloading " +
+      std::string(kSysrootUrl) +
+      "\"\n"
+      "TMP=$(mktemp /tmp/stranglehold_sysroot_XXXXXX.tar.xz)\n"
+      "curl -fL --no-progress-meter --retry 3 -o \"$TMP\" " +
+      ShellQuote(kSysrootUrl) +
+      "\n"
+      "if ! tar -xf \"$TMP\" -C " +
+      ShellQuote(dest_dir.string()) +
+      " 2>/dev/null; then\n"
+      "  python3 -c \"import tarfile, sys; tarfile.open(sys.argv[1], 'r:*').extractall(sys.argv[2])\" "
+      "\"$TMP\" " +
+      ShellQuote(dest_dir.string()) +
+      "\n"
+      "fi\n"
+      "rm -f \"$TMP\"\n";
+
+  int rc = RunShellCommandStreaming(script, dest_dir, [&](const std::string& line) {
+    if (!line.empty() && on_log) on_log(line);
+  });
+  if (rc != 0) {
+    error_out = "Automatic download of portable Linux sysroot failed (exit code " +
+                std::to_string(rc) + ").";
+    return false;
+  }
+
+  fs::path sr, gcc_tc;
+  if (!FindCachedSysroot(tools_cache_dir, sr, gcc_tc)) {
+    error_out = "Portable sysroot extracted, but usr/include/stdio.h was not found in: " +
+                dest_dir.string();
+    return false;
+  }
+  return true;
 }
 
 bool EnsureToolchainInstalled(const fs::path& tools_cache_dir, ToolchainPaths& tc,
@@ -387,6 +480,15 @@ bool EnsureToolchainInstalled(const fs::path& tools_cache_dir, ToolchainPaths& t
             "llvm", "https://api.github.com/repos/llvm/llvm-project/releases/latest",
             "(LLVM|clang\\+llvm)-.*-(x86_64-linux-gnu|Linux-X64).*\\.tar\\.(xz|gz)$",
             tools_cache_dir / "llvm", on_log, error_out)) {
+      return false;
+    }
+    tc = DetectToolchain(tools_cache_dir);
+  }
+  if (!tc.has_system_headers && tc.sysroot_dir.empty()) {
+    if (on_progress) {
+      on_progress(0.09, "Downloading portable Linux x86_64 sysroot (glibc + libstdc++)...");
+    }
+    if (!DownloadPortableSysroot(tools_cache_dir, on_log, error_out)) {
       return false;
     }
     tc = DetectToolchain(tools_cache_dir);
@@ -475,19 +577,36 @@ int RunCmakeBuild(const ToolchainPaths& tc, const fs::path& project_root, const 
                             tc.clang_cxx.parent_path().string();
 
   std::ostringstream cmd;
-  cmd << "export PATH=" << ShellQuote(path_prefix) << ":\"$PATH\"\n"
+  cmd << "set -e\n"
+      << "export PATH=" << ShellQuote(path_prefix) << ":\"$PATH\"\n"
       << "export REXGLUE_SDK=" << ShellQuote(sdk_root.string()) << "\n"
       << ShellQuote(tc.cmake_bin.string()) << " --preset linux-amd64"
       << " -DREXGLUE_SDK_DIR=" << ShellQuote(sdk_root.string())
       << " -DCMAKE_C_COMPILER=" << ShellQuote(tc.clang_c.string())
       << " -DCMAKE_CXX_COMPILER=" << ShellQuote(tc.clang_cxx.string());
+  std::string c_flags;
+  std::string link_flags;
   if (!tc.lld_bin.empty()) {
-    cmd << " -DCMAKE_EXE_LINKER_FLAGS='-fuse-ld=lld'";
+    link_flags = "-fuse-ld=lld";
   }
   if (!tc.sysroot_dir.empty()) {
-    const std::string sr_flag = "--sysroot=" + tc.sysroot_dir.string();
-    cmd << " -DCMAKE_C_FLAGS=" << ShellQuote(sr_flag)
-        << " -DCMAKE_CXX_FLAGS=" << ShellQuote(sr_flag);
+    if (!tc.gcc_toolchain_dir.empty()) {
+      c_flags = "--target=x86_64-buildroot-linux-gnu --gcc-toolchain=" +
+                tc.gcc_toolchain_dir.string() + " --sysroot=" + tc.sysroot_dir.string();
+      link_flags = c_flags + " -Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2" +
+                   (link_flags.empty() ? "" : (" " + link_flags));
+    } else {
+      c_flags = "--sysroot=" + tc.sysroot_dir.string();
+      link_flags = c_flags + (link_flags.empty() ? "" : (" " + link_flags));
+    }
+  }
+  if (!c_flags.empty()) {
+    cmd << " -DCMAKE_C_FLAGS=" << ShellQuote(c_flags)
+        << " -DCMAKE_CXX_FLAGS=" << ShellQuote(c_flags);
+  }
+  if (!link_flags.empty()) {
+    cmd << " -DCMAKE_EXE_LINKER_FLAGS=" << ShellQuote(link_flags)
+        << " -DCMAKE_SHARED_LINKER_FLAGS=" << ShellQuote(link_flags);
   }
   cmd << "\n"
       << ShellQuote(tc.cmake_bin.string())
