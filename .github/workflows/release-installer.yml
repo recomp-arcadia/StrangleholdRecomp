@@ -103,8 +103,8 @@ jobs:
             ### Quick Start (RecompLauncher or Standalone)
             1. **RecompLauncher (recommended):** Install from [RecompLauncher](https://recomplauncher.com), select your own Stranglehold Xbox 360 `.iso` (or extracted folder), and click **Set Up** — RecompLauncher handles everything automatically.
             2. **Manual / Standalone:** Extract `StrangleholdRecomp-*-Windows-x64.zip` and run `StrangleholdRecomp.exe`, select your own Stranglehold Xbox 360 `.iso` (or extracted folder), and click **Install & Build**.
-            3. Make sure **Visual Studio Build Tools (C++ workload)** and **LLVM/Clang** are installed (`winget install LLVM.LLVM`).
-            4. ReXGlue SDK v0.12.0 is downloaded automatically, and `stranglehold.exe` is built locally.
+            3. Missing build tools (**Visual Studio Build Tools (C++ workload)**, **LLVM/Clang**, **CMake**, **Ninja**) and **ReXGlue SDK v0.12.0** are installed/downloaded automatically during setup (a Windows UAC prompt may appear once for VS Build Tools / LLVM).
+            4. `stranglehold.exe` is compiled locally from your own copy.
             5. Press **`F2`** in-game to toggle **60 FPS**, **Resolution (720p–5K)**, and **Language (`En`/`Fr`/`De`/`Es`/`It`)**.
           files: |
             dist/StrangleholdRecomp-*-Windows-x64.zip
