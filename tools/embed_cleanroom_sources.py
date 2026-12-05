@@ -43,6 +43,14 @@ SOURCE_DIRS = (
 )
 
 
+def _write_zip_entry(zf: zipfile.ZipFile, arcname: str, data: bytes) -> None:
+    """Write a ZIP entry with a fixed, valid DOS timestamp to avoid tar.exe EINVAL on Windows."""
+    zinfo = zipfile.ZipInfo(filename=arcname, date_time=(2025, 1, 1, 0, 0, 0))
+    zinfo.compress_type = zipfile.ZIP_DEFLATED
+    zinfo.external_attr = 0o644 << 16
+    zf.writestr(zinfo, data)
+
+
 def build_zip_bytes(repo_root: Path) -> tuple[bytes, int, str]:
     buf = io.BytesIO()
     count = 0
@@ -52,9 +60,10 @@ def build_zip_bytes(repo_root: Path) -> tuple[bytes, int, str]:
             fp = repo_root / name
             if not fp.is_file():
                 raise FileNotFoundError(f"Required Clean-Room file missing: {fp}")
-            zf.write(fp, name)
+            data = fp.read_bytes()
+            _write_zip_entry(zf, name, data)
             digest.update(name.encode("utf-8") + b"\0")
-            digest.update(fp.read_bytes())
+            digest.update(data)
             count += 1
 
         for dname in SOURCE_DIRS:
@@ -68,9 +77,10 @@ def build_zip_bytes(repo_root: Path) -> tuple[bytes, int, str]:
                     rel = fp.relative_to(repo_root).as_posix()
                     if fp.suffix.lower() in FORBIDDEN_EXTS or fn.lower() in FORBIDDEN_NAMES:
                         raise RuntimeError(f"CLEAN-ROOM VIOLATION: forbidden file {rel}")
-                    zf.write(fp, rel)
+                    data = fp.read_bytes()
+                    _write_zip_entry(zf, rel, data)
                     digest.update(rel.encode("utf-8") + b"\0")
-                    digest.update(fp.read_bytes())
+                    digest.update(data)
                     count += 1
 
     return buf.getvalue(), count, digest.hexdigest()
