@@ -19,11 +19,13 @@
 #include <rex/kernel/title_paths.h>
 #include <rex/logging/log_category.h>
 #include <rex/path_settings.h>
+#include <rex/ui/ui_event.h>
 #include <rex/ui/ui_system.h>
 
 #include "assets/asset_manager.h"
 #include "config/user_config.h"
 #include "generated/default/stranglehold_init.h"
+#include "hooks/aspect_hooks.h"
 #include "platform/platform_paths.h"
 #include "ui/settings_overlay.h"
 
@@ -204,6 +206,13 @@ class StrangleholdApp : public rex::app::TitleApp {
       const std::string scale_str = std::to_string(scale);
       (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.resolution_scale_x", scale_str);
       (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.resolution_scale_y", scale_str);
+      (void)settings.SetText(
+          rex::SettingLayer::kTitle, "ui.aspect_ratio",
+          stranglehold::config::AspectRatioReXGlueValue(prepared_assets_.config.aspect_ratio));
+      // Boot at 16:9 so intro Bink videos and the main menu are not stretched;
+      // aspect_hooks switches to wide Hor+ automatically when 3D gameplay renders.
+      (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.present_letterbox", "true");
+      (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.present_aspect", "16:9");
     }
     return rex::Ok();
   }
@@ -219,6 +228,11 @@ class StrangleholdApp : public rex::app::TitleApp {
                                                                    : "no");
 #endif
       stranglehold::ui::ApplyFpsMode(GetGraphics(), prepared_assets_.config.fps_mode);
+      active_aspect_ratio_mode_ = prepared_assets_.config.aspect_ratio;
+      stranglehold::ui::ApplyAspectRatioMode(GetUI(), active_aspect_ratio_mode_);
+
+      ui_event_listener_ = std::make_unique<AspectResizeListener>(*this);
+      ui_event_guard_ = GetUI().AddEventListener(*ui_event_listener_);
 
       stranglehold::ui::SettingsOverlayContext ctx;
       ctx.config_path = config_path_;
@@ -229,6 +243,10 @@ class StrangleholdApp : public rex::app::TitleApp {
       ctx.graphics = &GetGraphics();
       ctx.apply_fps_mode = [this](stranglehold::config::FpsMode mode) {
         stranglehold::ui::ApplyFpsMode(this->GetGraphics(), mode);
+      };
+      ctx.apply_aspect_ratio_mode = [this](stranglehold::config::AspectRatioMode mode) {
+        this->active_aspect_ratio_mode_ = mode;
+        stranglehold::ui::ApplyAspectRatioMode(this->GetUI(), mode);
       };
       ctx.request_restart = [this]() { this->RequestRestart(); };
       stranglehold::ui::SetSettingsOverlayContext(std::move(ctx));
@@ -243,13 +261,14 @@ class StrangleholdApp : public rex::app::TitleApp {
       if (auto ov_res = GetUI().AddOverlays(kOverlays); !ov_res) {
         REXCPU_WARN("Failed to register F2 settings overlay");
       } else {
-        REXCPU_INFO("Registered F2 settings overlay (language={}, fps_mode={}, resolution={})",
-                    stranglehold::config::GameLanguageLabel(prepared_assets_.config.language),
-                    prepared_assets_.config.fps_mode == stranglehold::config::FpsMode::k60Fps
-                        ? "60 FPS"
-                        : "Original 30 FPS",
-                    stranglehold::config::ResolutionScaleLabel(
-                        prepared_assets_.config.resolution_scale));
+        REXCPU_INFO(
+            "Registered F2 settings overlay (language={}, fps_mode={}, aspect_ratio={}, "
+            "resolution={})",
+            stranglehold::config::GameLanguageLabel(prepared_assets_.config.language),
+            stranglehold::config::FpsModeLabel(prepared_assets_.config.fps_mode),
+            stranglehold::config::AspectRatioModeLabel(prepared_assets_.config.aspect_ratio),
+            stranglehold::config::ResolutionScaleLabel(
+                prepared_assets_.config.resolution_scale));
       }
     }
     return rex::Ok();
@@ -306,10 +325,40 @@ class StrangleholdApp : public rex::app::TitleApp {
     return rex::Ok();
   }
 
+  void OnRelease() override {
+    ui_event_guard_.Reset();
+    ui_event_listener_.reset();
+    TitleApp::OnRelease();
+  }
+
  private:
+  class AspectResizeListener final : public rex::ui::IUIEventListener {
+   public:
+    explicit AspectResizeListener(StrangleholdApp& app) : app_(app) {}
+    void OnUIEvent(const rex::ui::UIEvent& event) override {
+      if (app_.active_aspect_ratio_mode_ != stranglehold::config::AspectRatioMode::kAuto) {
+        return;
+      }
+      const auto t = event.GetType();
+      if (t == rex::ui::UIEvent::Type::kResize || t == rex::ui::UIEvent::Type::kMonitorUpdate ||
+          t == rex::ui::UIEvent::Type::kOpened) {
+        stranglehold::hooks::SetTargetAspectRatio(
+            stranglehold::ui::ResolveDisplayAspectRatio(app_.GetUI()));
+      }
+    }
+    void OnInputEvent(rex::InputEvent& /*event*/) override {}
+
+   private:
+    StrangleholdApp& app_;
+  };
+
   stranglehold::assets::PreparedAssets prepared_assets_;
   std::filesystem::path config_path_;
   std::filesystem::path data_dir_;
+  stranglehold::config::AspectRatioMode active_aspect_ratio_mode_ =
+      stranglehold::config::AspectRatioMode::k16x9;
+  std::unique_ptr<AspectResizeListener> ui_event_listener_;
+  rex::ScopeGuard ui_event_guard_;
 };
 
 static int StrangleholdMain(StrangleholdApp& app, const rex::CLIArgList& args) {

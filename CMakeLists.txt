@@ -139,6 +139,7 @@ if (NOT STRANGLEHOLD_INSTALLER_ONLY)
   set(STRANGLEHOLD_HOST_SOURCES
       src/stranglehold_hooks.cpp
       src/hooks/timing_hooks.cpp
+      src/hooks/aspect_hooks.cpp
       src/stubs/xbox_stubs.cpp
       src/ui/settings_overlay.cpp
   )

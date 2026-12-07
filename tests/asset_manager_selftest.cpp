@@ -100,14 +100,47 @@ int main() {
     in.data_dir = temp_root / "data";
     in.mount_mode = stranglehold::config::MountMode::kDiscImage;
     in.fps_mode = stranglehold::config::FpsMode::k60Fps;
+    in.aspect_ratio = stranglehold::config::AspectRatioMode::k21x9;
     in.language = stranglehold::config::GameLanguage::kGerman;
     in.resolution_scale = 3;
     Check(stranglehold::config::SaveUserConfig(cfg_path, in), "SaveUserConfig succeeds");
     auto out = stranglehold::config::LoadUserConfig(cfg_path);
     Check(out.has_value() && out->source_path == in.source_path && out->data_dir == in.data_dir &&
               out->mount_mode == in.mount_mode && out->fps_mode == in.fps_mode &&
+              out->aspect_ratio == in.aspect_ratio &&
               out->language == in.language && out->resolution_scale == in.resolution_scale,
           "LoadUserConfig round-trip matches");
+
+    in.fps_mode = stranglehold::config::FpsMode::kUnlimited;
+    in.aspect_ratio = stranglehold::config::AspectRatioMode::kAuto;
+    Check(stranglehold::config::SaveUserConfig(cfg_path, in),
+          "SaveUserConfig (Unlimited) succeeds");
+    auto out_unlimited = stranglehold::config::LoadUserConfig(cfg_path);
+    Check(out_unlimited.has_value() &&
+              out_unlimited->fps_mode == stranglehold::config::FpsMode::kUnlimited &&
+              out_unlimited->aspect_ratio == stranglehold::config::AspectRatioMode::kAuto,
+          "LoadUserConfig round-trip matches Unlimited and Auto aspect ratio");
+
+    Check(stranglehold::config::ParseFpsMode("original") ==
+                  stranglehold::config::FpsMode::kOriginal30 &&
+              stranglehold::config::ParseFpsMode("60") == stranglehold::config::FpsMode::k60Fps &&
+              stranglehold::config::ParseFpsMode("unlimited") ==
+                  stranglehold::config::FpsMode::kUnlimited,
+          "ParseFpsMode handles original, 60, and unlimited");
+
+    Check(stranglehold::config::ParseAspectRatioMode("auto") ==
+                  stranglehold::config::AspectRatioMode::kAuto &&
+              stranglehold::config::ParseAspectRatioMode("16:9") ==
+                  stranglehold::config::AspectRatioMode::k16x9 &&
+              stranglehold::config::ParseAspectRatioMode("16:10") ==
+                  stranglehold::config::AspectRatioMode::k16x10 &&
+              stranglehold::config::ParseAspectRatioMode("21:9") ==
+                  stranglehold::config::AspectRatioMode::k21x9 &&
+              stranglehold::config::ParseAspectRatioMode("32:9") ==
+                  stranglehold::config::AspectRatioMode::k32x9 &&
+              stranglehold::config::ParseAspectRatioMode("unknown") ==
+                  stranglehold::config::AspectRatioMode::k16x9,
+          "ParseAspectRatioMode handles all modes and backward-compatible fallback");
   }
 
   // Test 5b: Cross-platform path helpers & case-insensitive resolution

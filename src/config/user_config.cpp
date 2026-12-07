@@ -90,6 +90,92 @@ std::string EscapeTomlString(const std::filesystem::path& p) {
 
 }  // namespace
 
+const char* FpsModeCode(FpsMode mode) noexcept {
+  switch (mode) {
+    case FpsMode::kOriginal30: return "original";
+    case FpsMode::k60Fps: return "60";
+    case FpsMode::kUnlimited: return "unlimited";
+  }
+  return "original";
+}
+
+const char* FpsModeLabel(FpsMode mode) noexcept {
+  switch (mode) {
+    case FpsMode::kOriginal30: return "Original 30 FPS";
+    case FpsMode::k60Fps: return "60 FPS";
+    case FpsMode::kUnlimited: return "Unlimited (Experimental)";
+  }
+  return "Original 30 FPS";
+}
+
+FpsMode ParseFpsMode(std::string_view code) noexcept {
+  std::string low;
+  low.reserve(code.size());
+  for (char c : code) {
+    low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  }
+  if (low == "60" || low == "60fps") return FpsMode::k60Fps;
+  if (low == "unlimited" || low == "uncapped" || low == "0") return FpsMode::kUnlimited;
+  return FpsMode::kOriginal30;
+}
+
+const char* AspectRatioModeCode(AspectRatioMode mode) noexcept {
+  switch (mode) {
+    case AspectRatioMode::kAuto: return "auto";
+    case AspectRatioMode::k16x9: return "16:9";
+    case AspectRatioMode::k16x10: return "16:10";
+    case AspectRatioMode::k21x9: return "21:9";
+    case AspectRatioMode::k32x9: return "32:9";
+  }
+  return "16:9";
+}
+
+const char* AspectRatioModeLabel(AspectRatioMode mode) noexcept {
+  switch (mode) {
+    case AspectRatioMode::kAuto: return "Auto (Display)";
+    case AspectRatioMode::k16x9: return "16:9 (Original)";
+    case AspectRatioMode::k16x10: return "16:10";
+    case AspectRatioMode::k21x9: return "21:9 (Ultrawide)";
+    case AspectRatioMode::k32x9: return "32:9 (Super Ultrawide)";
+  }
+  return "16:9 (Original)";
+}
+
+const char* AspectRatioReXGlueValue(AspectRatioMode mode) noexcept {
+  switch (mode) {
+    case AspectRatioMode::kAuto: return "stretch";
+    case AspectRatioMode::k16x9: return "16:9";
+    case AspectRatioMode::k16x10: return "16:10";
+    case AspectRatioMode::k21x9: return "21:9";
+    case AspectRatioMode::k32x9: return "32:9";
+  }
+  return "16:9";
+}
+
+float AspectRatioModeValue(AspectRatioMode mode) noexcept {
+  switch (mode) {
+    case AspectRatioMode::kAuto: return 0.0f;
+    case AspectRatioMode::k16x9: return 16.0f / 9.0f;
+    case AspectRatioMode::k16x10: return 16.0f / 10.0f;
+    case AspectRatioMode::k21x9: return 21.0f / 9.0f;
+    case AspectRatioMode::k32x9: return 32.0f / 9.0f;
+  }
+  return 16.0f / 9.0f;
+}
+
+AspectRatioMode ParseAspectRatioMode(std::string_view code) noexcept {
+  std::string low;
+  low.reserve(code.size());
+  for (char c : code) {
+    low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  }
+  if (low == "auto" || low == "stretch") return AspectRatioMode::kAuto;
+  if (low == "16:10" || low == "16x10") return AspectRatioMode::k16x10;
+  if (low == "21:9" || low == "21x9" || low == "ultrawide") return AspectRatioMode::k21x9;
+  if (low == "32:9" || low == "32x9") return AspectRatioMode::k32x9;
+  return AspectRatioMode::k16x9;
+}
+
 const char* GameLanguageCode(GameLanguage lang) noexcept {
   switch (lang) {
     case GameLanguage::kEnglish: return "en";
@@ -183,7 +269,9 @@ std::optional<UserConfig> LoadUserConfig(const std::filesystem::path& config_pat
     }
     if (current_section == "gameplay" || current_section.empty()) {
       if (key == "fps_mode") {
-        cfg.fps_mode = (val == "60" || val == "60fps") ? FpsMode::k60Fps : FpsMode::kOriginal30;
+        cfg.fps_mode = ParseFpsMode(val);
+      } else if (key == "aspect_ratio") {
+        cfg.aspect_ratio = ParseAspectRatioMode(val);
       } else if (key == "language") {
         cfg.language = ParseGameLanguage(val);
       } else if (key == "resolution_scale") {
@@ -220,7 +308,8 @@ bool SaveUserConfig(const std::filesystem::path& config_path, const UserConfig& 
      << "mount_mode = \"" << (cfg.mount_mode == MountMode::kExtract ? "extract" : "disc_image")
      << "\"\n\n"
      << "[gameplay]\n"
-     << "fps_mode = \"" << (cfg.fps_mode == FpsMode::k60Fps ? "60" : "original") << "\"\n"
+     << "fps_mode = \"" << FpsModeCode(cfg.fps_mode) << "\"\n"
+     << "aspect_ratio = \"" << AspectRatioModeCode(cfg.aspect_ratio) << "\"\n"
      << "language = \"" << GameLanguageCode(cfg.language) << "\"\n"
      << "resolution_scale = " << ClampResolutionScale(cfg.resolution_scale) << "\n";
   return fp.good();

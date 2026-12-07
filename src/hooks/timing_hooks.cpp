@@ -7,9 +7,10 @@
 //   - FEngineLoop::Tick (sub_823F78F8) queries GEngine->GetMaxTickRate() at 0x823F7E24
 //     (returning 30.0f on Xbox 360), computes WaitTime = (1.0 / 30.0) - DeltaTime,
 //     and sleeps via sub_82893978 with return address LR = 0x823F7E90.
-//   - When 60 FPS mode is enabled in the F2 overlay, we clamp that specific sleep
-//     call to 0.0s so UE3 advances to 60 FPS (paced by ReXGlue's 60 FPS frame_limit
-//     and VSync), while leaving all other appSleep() callers untouched.
+//   - When 60 FPS or Unlimited (Experimental) mode is enabled in the F2 overlay,
+//     we clamp that specific sleep call to 0.0s so UE3 advances past 30 FPS
+//     (paced by ReXGlue's 60 FPS frame_limit + VSync in 60 FPS mode, or uncapped
+//     in Unlimited mode), while leaving all other appSleep() callers untouched.
 
 #include "hooks/timing_hooks.h"
 

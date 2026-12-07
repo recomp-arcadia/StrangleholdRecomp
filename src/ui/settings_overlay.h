@@ -19,11 +19,18 @@ struct SettingsOverlayContext {
   int active_resolution_scale = 1;
   rex::gpu::IGraphicsSystem* graphics = nullptr;
   std::function<void(config::FpsMode)> apply_fps_mode;
+  std::function<void(config::AspectRatioMode)> apply_aspect_ratio_mode;
   std::function<void()> request_restart;
 };
 
-/** Applies Original (30 FPS) or 60 FPS to ReXGlue's GraphicsSettings. */
+/** Applies Original (30 FPS), 60 FPS, or Unlimited (Experimental) to ReXGlue's GraphicsSettings. */
 void ApplyFpsMode(rex::gpu::IGraphicsSystem& graphics, config::FpsMode mode);
+
+/** Resolves the active window client-area or monitor aspect ratio (falls back to 16:9). */
+float ResolveDisplayAspectRatio(rex::ui::IUISystem& ui);
+
+/** Applies presentation aspect ratio and UE3 Hor+ projection scale live. */
+void ApplyAspectRatioMode(rex::ui::IUISystem& ui, config::AspectRatioMode mode);
 
 /** Registers the shared overlay context used by the F2 overlay factory. */
 void SetSettingsOverlayContext(SettingsOverlayContext ctx);
