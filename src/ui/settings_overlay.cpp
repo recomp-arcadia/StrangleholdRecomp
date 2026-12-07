@@ -50,10 +50,15 @@ class SettingsOverlay final : public rex::ui::DialogBase {
         ImGui::Separator();
       }
 
-      // 1. Framerate (Original 30 FPS vs 60 FPS)
+      // 1. Framerate (Original 30 FPS vs 60 FPS vs Unlimited)
       ImGui::Spacing();
       ImGui::TextUnformatted("Framerate (FPS)");
-      int fps_idx = (g_ctx.config.fps_mode == config::FpsMode::k60Fps) ? 1 : 0;
+      int fps_idx = 0;
+      if (g_ctx.config.fps_mode == config::FpsMode::k60Fps) {
+        fps_idx = 1;
+      } else if (g_ctx.config.fps_mode == config::FpsMode::kUnlimited) {
+        fps_idx = 2;
+      }
       bool fps_changed = false;
       if (ImGui::RadioButton("Original (30 FPS)", &fps_idx, 0)) {
         fps_changed = true;
@@ -62,9 +67,25 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       if (ImGui::RadioButton("60 FPS", &fps_idx, 1)) {
         fps_changed = true;
       }
+      if (ImGui::RadioButton("Unlimited (Experimental)", &fps_idx, 2)) {
+        fps_changed = true;
+      }
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Deaktiviert VSync und das FPS-Limit. Kann zu Physik- oder Timing-Effekten fuehren.");
+      }
+      if (g_ctx.config.fps_mode == config::FpsMode::kUnlimited) {
+        ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
+                           "Hinweis: Unbegrenzte FPS koennen Physik-/Timing-Effekte verursachen.");
+      }
       if (fps_changed) {
-        g_ctx.config.fps_mode =
-            (fps_idx == 1) ? config::FpsMode::k60Fps : config::FpsMode::kOriginal30;
+        if (fps_idx == 1) {
+          g_ctx.config.fps_mode = config::FpsMode::k60Fps;
+        } else if (fps_idx == 2) {
+          g_ctx.config.fps_mode = config::FpsMode::kUnlimited;
+        } else {
+          g_ctx.config.fps_mode = config::FpsMode::kOriginal30;
+        }
         if (g_ctx.apply_fps_mode) {
           g_ctx.apply_fps_mode(g_ctx.config.fps_mode);
         }
@@ -185,6 +206,14 @@ void ApplyFpsMode(rex::gpu::IGraphicsSystem& graphics, config::FpsMode mode) {
     REXCPU_INFO(
         "FPS mode set to 60 FPS (UE3 30-FPS sleep bypassed, vsync=true, vblank_rate=60Hz, "
         "frame_limit=60)");
+  } else if (mode == config::FpsMode::kUnlimited) {
+    hooks::SetUnlock60Fps(true);
+    (void)gs.vsync.Set(false);
+    (void)gs.vblank_rate.Set(0.0);
+    (void)gs.frame_limit.Set(0.0);
+    REXCPU_INFO(
+        "FPS mode set to Unlimited (Experimental) (UE3 30-FPS sleep bypassed, vsync=false, "
+        "vblank_rate=0, frame_limit=0)");
   } else {
     hooks::SetUnlock60Fps(false);
     (void)gs.vsync.Set(true);

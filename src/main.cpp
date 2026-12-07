@@ -245,9 +245,7 @@ class StrangleholdApp : public rex::app::TitleApp {
       } else {
         REXCPU_INFO("Registered F2 settings overlay (language={}, fps_mode={}, resolution={})",
                     stranglehold::config::GameLanguageLabel(prepared_assets_.config.language),
-                    prepared_assets_.config.fps_mode == stranglehold::config::FpsMode::k60Fps
-                        ? "60 FPS"
-                        : "Original 30 FPS",
+                    stranglehold::config::FpsModeLabel(prepared_assets_.config.fps_mode),
                     stranglehold::config::ResolutionScaleLabel(
                         prepared_assets_.config.resolution_scale));
       }

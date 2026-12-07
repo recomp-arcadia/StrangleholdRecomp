@@ -10,6 +10,6 @@ data_dir = "./local_game_data"
 mount_mode = "disc_image"  # "disc_image" (fast, direct ISO mount) or "extract" (full local extraction)
 
 [gameplay]
-fps_mode = "original"      # "original" (30 FPS) or "60" (60 FPS)
+fps_mode = "original"      # "original" (30 FPS), "60" (60 FPS), or "unlimited" (Experimental)
 language = "en"            # "en", "fr", "de", "es", "it"
 resolution_scale = 1       # 1 = 720p, 2 = 1440p, 3 = 4K (2160p), 4 = 5K (2880p)

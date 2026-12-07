@@ -22,7 +22,7 @@ struct SettingsOverlayContext {
   std::function<void()> request_restart;
 };
 
-/** Applies Original (30 FPS) or 60 FPS to ReXGlue's GraphicsSettings. */
+/** Applies Original (30 FPS), 60 FPS, or Unlimited (Experimental) to ReXGlue's GraphicsSettings. */
 void ApplyFpsMode(rex::gpu::IGraphicsSystem& graphics, config::FpsMode mode);
 
 /** Registers the shared overlay context used by the F2 overlay factory. */

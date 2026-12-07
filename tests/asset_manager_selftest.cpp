@@ -108,6 +108,21 @@ int main() {
               out->mount_mode == in.mount_mode && out->fps_mode == in.fps_mode &&
               out->language == in.language && out->resolution_scale == in.resolution_scale,
           "LoadUserConfig round-trip matches");
+
+    in.fps_mode = stranglehold::config::FpsMode::kUnlimited;
+    Check(stranglehold::config::SaveUserConfig(cfg_path, in),
+          "SaveUserConfig (Unlimited) succeeds");
+    auto out_unlimited = stranglehold::config::LoadUserConfig(cfg_path);
+    Check(out_unlimited.has_value() &&
+              out_unlimited->fps_mode == stranglehold::config::FpsMode::kUnlimited,
+          "LoadUserConfig round-trip matches Unlimited");
+
+    Check(stranglehold::config::ParseFpsMode("original") ==
+                  stranglehold::config::FpsMode::kOriginal30 &&
+              stranglehold::config::ParseFpsMode("60") == stranglehold::config::FpsMode::k60Fps &&
+              stranglehold::config::ParseFpsMode("unlimited") ==
+                  stranglehold::config::FpsMode::kUnlimited,
+          "ParseFpsMode handles original, 60, and unlimited");
   }
 
   // Test 5b: Cross-platform path helpers & case-insensitive resolution

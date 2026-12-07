@@ -64,10 +64,11 @@
     {
       "id": "frame_rate",
       "label": "Frame rate",
-      "help": "Original matches the Xbox 360 30 FPS cap. 60 FPS unlocks the Unreal Engine 3 frame limiter.",
+      "help": "Original matches the Xbox 360 30 FPS cap. 60 FPS unlocks the Unreal Engine 3 frame limiter. Unlimited (Experimental) removes the cap and VSync (may cause physics or timing side effects).",
       "choices": [
         { "label": "Original (30 FPS)", "set": { "gameplay/fps_mode": "\"original\"" } },
-        { "label": "60 FPS", "set": { "gameplay/fps_mode": "\"60\"" } }
+        { "label": "60 FPS", "set": { "gameplay/fps_mode": "\"60\"" } },
+        { "label": "Unlimited (Experimental)", "set": { "gameplay/fps_mode": "\"unlimited\"" } }
       ],
       "defaults": { "gameplay/fps_mode": "\"original\"" }
     },

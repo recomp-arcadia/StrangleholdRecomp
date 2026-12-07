@@ -15,6 +15,7 @@ enum class MountMode {
 enum class FpsMode {
   kOriginal30,  // Original Xbox 360 30 FPS (60 Hz guest vblank)
   k60Fps,       // 60 FPS (120 Hz guest vblank + 60 FPS cap)
+  kUnlimited,   // Unlimited / uncapped FPS (experimental)
 };
 
 enum class GameLanguage : unsigned int {
@@ -34,6 +35,9 @@ struct UserConfig {
   int resolution_scale = 1;  // 1 = 720p (Original), 2 = 1440p, 3 = 4K (2160p), 4 = 5K (2880p)
 };
 
+const char* FpsModeCode(FpsMode mode) noexcept;
+const char* FpsModeLabel(FpsMode mode) noexcept;
+FpsMode ParseFpsMode(std::string_view code) noexcept;
 const char* GameLanguageCode(GameLanguage lang) noexcept;
 const char* GameLanguageLabel(GameLanguage lang) noexcept;
 GameLanguage ParseGameLanguage(std::string_view code) noexcept;
