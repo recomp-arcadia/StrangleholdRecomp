@@ -304,13 +304,21 @@ float ResolveDisplayAspectRatio(rex::ui::IUISystem& ui) {
 void ApplyAspectRatioMode(rex::ui::IUISystem& ui, config::AspectRatioMode mode) {
   const char* rex_ar = config::AspectRatioReXGlueValue(mode);
   (void)ui.GetSettings().aspect_ratio.Set(rex_ar);
-  const float target_aspect = (mode == config::AspectRatioMode::kAuto)
-                                  ? ResolveDisplayAspectRatio(ui)
-                                  : config::AspectRatioModeValue(mode);
+
+  const bool is_auto = (mode == config::AspectRatioMode::kAuto);
+  const bool enable_wide = (mode != config::AspectRatioMode::k16x9);
+  const char* letterbox = is_auto ? "false" : "true";
+  const char* present_aspect = is_auto ? "" : config::AspectRatioModeCode(mode);
+  hooks::SetPresentationConfig(enable_wide, is_auto, present_aspect);
+
+  const float target_aspect =
+      is_auto ? ResolveDisplayAspectRatio(ui) : config::AspectRatioModeValue(mode);
   hooks::SetTargetAspectRatio(target_aspect);
   REXCPU_INFO(
-      "Aspect ratio set to {} (ui.aspect_ratio={}, target_aspect={:.4f}, hor_plus_scale={:.4f})",
-      config::AspectRatioModeLabel(mode), rex_ar, target_aspect, hooks::GetHorPlusAspectScale());
+      "Aspect ratio set to {} (ui.aspect_ratio={}, present_letterbox={}, present_aspect='{}', "
+      "target_aspect={:.4f}, hor_plus_scale={:.4f})",
+      config::AspectRatioModeLabel(mode), rex_ar, letterbox, present_aspect, target_aspect,
+      hooks::GetHorPlusAspectScale());
 }
 
 void SetSettingsOverlayContext(SettingsOverlayContext ctx) {

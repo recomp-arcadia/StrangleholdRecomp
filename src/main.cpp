@@ -209,6 +209,10 @@ class StrangleholdApp : public rex::app::TitleApp {
       (void)settings.SetText(
           rex::SettingLayer::kTitle, "ui.aspect_ratio",
           stranglehold::config::AspectRatioReXGlueValue(prepared_assets_.config.aspect_ratio));
+      // Boot at 16:9 so intro Bink videos and the main menu are not stretched;
+      // aspect_hooks switches to wide Hor+ automatically when 3D gameplay renders.
+      (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.present_letterbox", "true");
+      (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.present_aspect", "16:9");
     }
     return rex::Ok();
   }
