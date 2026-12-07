@@ -3,6 +3,7 @@
 // Hooked guest functions:
 //   - sub_82712F28 : UE3 FPerspectiveMatrix constructor
 //       FMatrix* FPerspectiveMatrix(FMatrix* Out, float HalfFOV, float Width, float Height, float MinZ)
+//   - sub_82B18D78 : UE3 FCanvas::FCanvas(FRenderTarget* RenderTarget, FHitProxyConsumer* HitProxy)
 //   - sub_8327AEA0 : BinkDoFrame(HBINK bink) -> u32
 //   - sub_82407140 : D3DDevice::Swap (calls __imp__VdSwap)
 //
@@ -15,7 +16,9 @@
 //       new_width    = width * scale
 //     so M[0][0] = 1 / tan(new_half_fov) = M00_16x9 / scale while
 //     M[1][1] = (new_width / height) / tan(new_half_fov) = (width / height) / tan(half_fov).
-//   - Shadow maps, cubemaps, and non-camera projections are left untouched.
+//   - FCanvas::FCanvas (sub_82B18D78) initializes TransformStack[0] for 2D HUD rendering.
+//     When the presenter is in wide Hor+ mode, scaling M[0][0] (+0) and M[3][0] (+48) by
+//     1/scale undoes the horizontal stretch so 2D HUD symbols stay 1:1 undistorted and centered.
 //   - Stranglehold pre-opens upcoming cutscene Bink files via BinkOpen in the background during
 //     gameplay, so we track actual video playback via BinkDoFrame (sub_8327AEA0) with a
 //     framerate-independent steady_clock hold (350 ms). While a video is decoding or a 2D-only
@@ -25,12 +28,15 @@
 #include "hooks/aspect_hooks.h"
 
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 
 #include <rex/logging/log_category.h>
+#include <rex/memory/mapped_ptr.h>
 #include <rex/ppc/hook.h>
 #include <rex/settings_registry.h>
 
@@ -49,11 +55,27 @@ constexpr rex::i64 kSceneHoldMs = 250;
 std::atomic<float> g_target_aspect{kBaseAspect16x9};
 std::atomic<rex::i64> g_last_3d_scene_ms{0};
 std::atomic<rex::i64> g_last_bink_frame_ms{0};
+std::atomic<bool> g_presenter_wide{false};
 
 rex::i64 NowMs() noexcept {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
+}
+
+rex::u32 LoadBE32(const rex::u8* ptr) noexcept {
+  rex::u32 raw = 0;
+  std::memcpy(&raw, ptr, sizeof(raw));
+  return std::byteswap(raw);
+}
+
+float LoadBEFloat(const rex::u8* ptr) noexcept {
+  return std::bit_cast<float>(LoadBE32(ptr));
+}
+
+void StoreBEFloat(rex::u8* ptr, float value) noexcept {
+  const rex::u32 be = std::byteswap(std::bit_cast<rex::u32>(value));
+  std::memcpy(ptr, &be, sizeof(be));
 }
 
 struct PresentationState {
@@ -106,6 +128,7 @@ void UpdatePresenterOnSwap() noexcept {
   }
 
   if (do_apply) {
+    g_presenter_wide.store(applied_wide, std::memory_order_relaxed);
     (void)REX_SETTINGS().SetText("gpu.xenos.present_letterbox", letterbox);
     (void)REX_SETTINGS().SetText("gpu.xenos.present_aspect", aspect);
     REXCPU_INFO("Presenter mode -> {} (letterbox={}, aspect='{}', scene={}, bink={})",
@@ -126,6 +149,10 @@ float GetTargetAspectRatio() noexcept {
 
 float GetHorPlusAspectScale() noexcept {
   return GetTargetAspectRatio() / kBaseAspect16x9;
+}
+
+bool IsPresenterInWideMode() noexcept {
+  return g_presenter_wide.load(std::memory_order_relaxed);
 }
 
 void SetPresentationConfig(bool enable_wide, bool auto_fill, const char* present_aspect) noexcept {
@@ -161,6 +188,32 @@ REX_DETOUR(sub_82712F28, rex::u32,
     }
   }
   return original(ctx, out_matrix, half_fov, width, height, min_z);
+}
+
+REX_DETOUR(sub_82B18D78, rex::u32,
+           (rex::memory::MappedPtr<rex::u8> canvas, rex::u32 render_target, rex::u32 hit_proxy)) {
+  const rex::u32 ret = original(canvas, render_target, hit_proxy);
+  if (canvas && stranglehold::hooks::IsPresenterInWideMode()) {
+    const float scale = stranglehold::hooks::GetHorPlusAspectScale();
+    if (scale > 0.1f && std::fabs(scale - 1.0f) > 1e-4f) {
+      const rex::u32 stack_data_ptr = stranglehold::hooks::LoadBE32(canvas.GetHostPtr() + 12);
+      if (stack_data_ptr != 0) {
+        rex::u8* const guest_base = canvas.GetHostPtr() - canvas.GetGuestAddress();
+        rex::u8* const mat = guest_base + stack_data_ptr;
+        const float m00 = stranglehold::hooks::LoadBEFloat(mat + 0);
+        const float m11 = stranglehold::hooks::LoadBEFloat(mat + 20);
+        const float m30 = stranglehold::hooks::LoadBEFloat(mat + 48);
+        if (m00 > 1e-6f && m11 < -1e-6f) {
+          const float canvas_aspect = std::fabs(m11 / m00);
+          if (canvas_aspect > 1.70f && canvas_aspect < 1.85f) {
+            stranglehold::hooks::StoreBEFloat(mat + 0, m00 / scale);
+            stranglehold::hooks::StoreBEFloat(mat + 48, m30 / scale);
+          }
+        }
+      }
+    }
+  }
+  return ret;
 }
 
 REX_DETOUR(sub_8327AEA0, rex::u32, (rex::u32 bink_handle)) {
