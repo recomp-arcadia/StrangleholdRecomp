@@ -42,6 +42,7 @@
         "assets/mount_mode": "\"disc_image\""
       },
       "new": {
+        "gameplay/aspect_ratio": "\"16:9\"",
         "gameplay/fps_mode": "\"original\"",
         "gameplay/language": "\"en\"",
         "gameplay/resolution_scale": "1"
@@ -60,6 +61,19 @@
         { "label": "5K (4x)", "set": { "gameplay/resolution_scale": "4" } }
       ],
       "defaults": { "gameplay/resolution_scale": "1" }
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect ratio",
+      "help": "Uses Hor+ horizontal FOV expansion for 16:10, 21:9, 32:9, or Auto (Display). 2D HUD and FMVs may remain stretched on non-16:9 displays.",
+      "choices": [
+        { "label": "Auto (Display)", "set": { "gameplay/aspect_ratio": "\"auto\"" } },
+        { "label": "16:9 (Original)", "set": { "gameplay/aspect_ratio": "\"16:9\"" } },
+        { "label": "16:10", "set": { "gameplay/aspect_ratio": "\"16:10\"" } },
+        { "label": "21:9 (Ultrawide)", "set": { "gameplay/aspect_ratio": "\"21:9\"" } },
+        { "label": "32:9 (Super Ultrawide)", "set": { "gameplay/aspect_ratio": "\"32:9\"" } }
+      ],
+      "defaults": { "gameplay/aspect_ratio": "\"16:9\"" }
     },
     {
       "id": "frame_rate",

@@ -8,7 +8,15 @@
 #include <imgui.h>
 #include <rex/logging/log_category.h>
 
+#include "hooks/aspect_hooks.h"
 #include "hooks/timing_hooks.h"
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace stranglehold::ui {
 
@@ -22,6 +30,14 @@ constexpr std::array<config::GameLanguage, 5> kSupportedLanguages = {
     config::GameLanguage::kGerman,
     config::GameLanguage::kSpanish,
     config::GameLanguage::kItalian,
+};
+
+constexpr std::array<config::AspectRatioMode, 5> kSupportedAspectRatios = {
+    config::AspectRatioMode::kAuto,
+    config::AspectRatioMode::k16x9,
+    config::AspectRatioMode::k16x10,
+    config::AspectRatioMode::k21x9,
+    config::AspectRatioMode::k32x9,
 };
 
 class SettingsOverlay final : public rex::ui::DialogBase {
@@ -114,6 +130,38 @@ class SettingsOverlay final : public rex::ui::DialogBase {
           }
         }
         ImGui::EndCombo();
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // 3. Aspect Ratio (Auto / 16:9 / 16:10 / 21:9 / 32:9, Hor+ FOV)
+      ImGui::TextUnformatted("Seitenverhaeltnis (Hor+)");
+      const char* current_ar_label = config::AspectRatioModeLabel(g_ctx.config.aspect_ratio);
+      ImGui::SetNextItemWidth(-1.0f);
+      if (ImGui::BeginCombo("##AspectRatioCombo", current_ar_label)) {
+        for (const auto mode : kSupportedAspectRatios) {
+          const bool selected = (mode == g_ctx.config.aspect_ratio);
+          if (ImGui::Selectable(config::AspectRatioModeLabel(mode), selected)) {
+            if (g_ctx.config.aspect_ratio != mode) {
+              g_ctx.config.aspect_ratio = mode;
+              if (g_ctx.apply_aspect_ratio_mode) {
+                g_ctx.apply_aspect_ratio_mode(mode);
+              }
+              SaveNow("Seitenverhaeltnis gespeichert.");
+            }
+          }
+          if (selected) {
+            ImGui::SetItemDefaultFocus();
+          }
+        }
+        ImGui::EndCombo();
+      }
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Erweitert das horizontale 3D-Sichtfeld (Hor+). 2D-HUD und FMVs koennen bei "
+            "Nicht-16:9 gestreckt bleiben.");
       }
 
       ImGui::Spacing();
@@ -221,6 +269,48 @@ void ApplyFpsMode(rex::gpu::IGraphicsSystem& graphics, config::FpsMode mode) {
     (void)gs.frame_limit.Set(0.0);
     REXCPU_INFO("FPS mode set to Original 30 FPS (UE3 native cap, vsync=true, frame_limit=0)");
   }
+}
+
+float ResolveDisplayAspectRatio(rex::ui::IUISystem& ui) {
+#ifdef _WIN32
+  if (auto nw = ui.GetNativeWindow();
+      nw && nw->type == rex::NativeWindow::Type::kWin32 && nw->window != nullptr) {
+    RECT rc{};
+    if (GetClientRect(static_cast<HWND>(nw->window), &rc)) {
+      const int w = rc.right - rc.left;
+      const int h = rc.bottom - rc.top;
+      if (w > 0 && h > 0) {
+        return static_cast<float>(w) / static_cast<float>(h);
+      }
+    }
+  }
+#endif
+  const auto displays = ui.GetDisplays();
+  if (!displays.empty()) {
+    const int target_mon = ui.GetSettings().monitor.Get();
+    for (const auto& mon : displays) {
+      if (mon.index == target_mon && mon.width > 0 && mon.height > 0) {
+        return static_cast<float>(mon.width) / static_cast<float>(mon.height);
+      }
+    }
+    if (displays.front().width > 0 && displays.front().height > 0) {
+      return static_cast<float>(displays.front().width) /
+             static_cast<float>(displays.front().height);
+    }
+  }
+  return 16.0f / 9.0f;
+}
+
+void ApplyAspectRatioMode(rex::ui::IUISystem& ui, config::AspectRatioMode mode) {
+  const char* rex_ar = config::AspectRatioReXGlueValue(mode);
+  (void)ui.GetSettings().aspect_ratio.Set(rex_ar);
+  const float target_aspect = (mode == config::AspectRatioMode::kAuto)
+                                  ? ResolveDisplayAspectRatio(ui)
+                                  : config::AspectRatioModeValue(mode);
+  hooks::SetTargetAspectRatio(target_aspect);
+  REXCPU_INFO(
+      "Aspect ratio set to {} (ui.aspect_ratio={}, target_aspect={:.4f}, hor_plus_scale={:.4f})",
+      config::AspectRatioModeLabel(mode), rex_ar, target_aspect, hooks::GetHorPlusAspectScale());
 }
 
 void SetSettingsOverlayContext(SettingsOverlayContext ctx) {

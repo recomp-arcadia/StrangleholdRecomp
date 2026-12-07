@@ -18,6 +18,14 @@ enum class FpsMode {
   kUnlimited,   // Unlimited / uncapped FPS (experimental)
 };
 
+enum class AspectRatioMode {
+  kAuto,   // Match host window / display aspect ratio
+  k16x9,   // Original Xbox 360 16:9
+  k16x10,  // 16:10 (Hor+)
+  k21x9,   // 21:9 Ultrawide (Hor+)
+  k32x9,   // 32:9 Super Ultrawide (Hor+)
+};
+
 enum class GameLanguage : unsigned int {
   kEnglish = 1,  // XLanguage::kEnglish
   kGerman = 3,   // XLanguage::kGerman
@@ -31,6 +39,7 @@ struct UserConfig {
   std::filesystem::path data_dir;     // Local working/extracted directory (gitignored / user-local)
   MountMode mount_mode = MountMode::kDiscImage;
   FpsMode fps_mode = FpsMode::kOriginal30;
+  AspectRatioMode aspect_ratio = AspectRatioMode::k16x9;
   GameLanguage language = GameLanguage::kEnglish;
   int resolution_scale = 1;  // 1 = 720p (Original), 2 = 1440p, 3 = 4K (2160p), 4 = 5K (2880p)
 };
@@ -38,6 +47,11 @@ struct UserConfig {
 const char* FpsModeCode(FpsMode mode) noexcept;
 const char* FpsModeLabel(FpsMode mode) noexcept;
 FpsMode ParseFpsMode(std::string_view code) noexcept;
+const char* AspectRatioModeCode(AspectRatioMode mode) noexcept;
+const char* AspectRatioModeLabel(AspectRatioMode mode) noexcept;
+const char* AspectRatioReXGlueValue(AspectRatioMode mode) noexcept;
+float AspectRatioModeValue(AspectRatioMode mode) noexcept;
+AspectRatioMode ParseAspectRatioMode(std::string_view code) noexcept;
 const char* GameLanguageCode(GameLanguage lang) noexcept;
 const char* GameLanguageLabel(GameLanguage lang) noexcept;
 GameLanguage ParseGameLanguage(std::string_view code) noexcept;

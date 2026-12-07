@@ -11,5 +11,6 @@ mount_mode = "disc_image"  # "disc_image" (fast, direct ISO mount) or "extract" 
 
 [gameplay]
 fps_mode = "original"      # "original" (30 FPS), "60" (60 FPS), or "unlimited" (Experimental)
+aspect_ratio = "16:9"      # "auto", "16:9" (Original), "16:10", "21:9", or "32:9"
 language = "en"            # "en", "fr", "de", "es", "it"
 resolution_scale = 1       # 1 = 720p, 2 = 1440p, 3 = 4K (2160p), 4 = 5K (2880p)
