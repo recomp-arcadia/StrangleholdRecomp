@@ -42,7 +42,8 @@ constexpr std::array<config::AspectRatioMode, 5> kSupportedAspectRatios = {
 
 class SettingsOverlay final : public rex::ui::DialogBase {
  public:
-  bool WantsExclusiveInput() const override { return true; }
+  // Return false so ReXGlue does not hold a UI pad block after closing the overlay.
+  bool WantsExclusiveInput() const override { return false; }
 
   bool Draw(ImGuiIO& io) override {
     if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
@@ -57,11 +58,11 @@ class SettingsOverlay final : public rex::ui::DialogBase {
     bool open = true;
     const ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize;
-    if (ImGui::Begin("StrangleholdRecomp — Einstellungen [F2]", &open, flags)) {
+    if (ImGui::Begin("StrangleholdRecomp — Settings [F2]", &open, flags)) {
       // Live performance status
       if (g_ctx.graphics != nullptr) {
         const auto stats = g_ctx.graphics->GetFrameStats();
-        ImGui::Text("Aktuell: %.1f FPS (%.2f ms)  |  Backend: %s", stats.fps, stats.frame_time_ms,
+        ImGui::Text("Current: %.1f FPS (%.2f ms)  |  Backend: %s", stats.fps, stats.frame_time_ms,
                     g_ctx.graphics->GetDriverName().c_str());
         ImGui::Separator();
       }
@@ -88,11 +89,11 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       }
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
-            "Deaktiviert VSync und das FPS-Limit. Kann zu Physik- oder Timing-Effekten fuehren.");
+            "Disables VSync and the FPS cap. May cause physics or timing side effects.");
       }
       if (g_ctx.config.fps_mode == config::FpsMode::kUnlimited) {
         ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
-                           "Hinweis: Unbegrenzte FPS koennen Physik-/Timing-Effekte verursachen.");
+                           "Note: Unlimited FPS may cause physics or timing side effects.");
       }
       if (fps_changed) {
         if (fps_idx == 1) {
@@ -105,7 +106,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
         if (g_ctx.apply_fps_mode) {
           g_ctx.apply_fps_mode(g_ctx.config.fps_mode);
         }
-        SaveNow("Framerate gespeichert.");
+        SaveNow("Framerate saved.");
       }
 
       ImGui::Spacing();
@@ -113,7 +114,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       ImGui::Spacing();
 
       // 2. Resolution multiplier (1x 720p .. 4x 5K)
-      ImGui::TextUnformatted("Aufloesung (Multiplikator)");
+      ImGui::TextUnformatted("Resolution (Multiplier)");
       const char* current_res_label = config::ResolutionScaleLabel(g_ctx.config.resolution_scale);
       ImGui::SetNextItemWidth(-1.0f);
       if (ImGui::BeginCombo("##ResolutionScaleCombo", current_res_label)) {
@@ -122,7 +123,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
           if (ImGui::Selectable(config::ResolutionScaleLabel(scale), selected)) {
             if (g_ctx.config.resolution_scale != scale) {
               g_ctx.config.resolution_scale = scale;
-              SaveNow("Aufloesung gespeichert (Neustart erforderlich).");
+              SaveNow("Resolution saved (restart required).");
             }
           }
           if (selected) {
@@ -137,7 +138,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       ImGui::Spacing();
 
       // 3. Aspect Ratio (Auto / 16:9 / 16:10 / 21:9 / 32:9, Hor+ FOV)
-      ImGui::TextUnformatted("Seitenverhaeltnis (Hor+)");
+      ImGui::TextUnformatted("Aspect Ratio (Hor+)");
       const char* current_ar_label = config::AspectRatioModeLabel(g_ctx.config.aspect_ratio);
       ImGui::SetNextItemWidth(-1.0f);
       if (ImGui::BeginCombo("##AspectRatioCombo", current_ar_label)) {
@@ -149,7 +150,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
               if (g_ctx.apply_aspect_ratio_mode) {
                 g_ctx.apply_aspect_ratio_mode(mode);
               }
-              SaveNow("Seitenverhaeltnis gespeichert.");
+              SaveNow("Aspect ratio saved.");
             }
           }
           if (selected) {
@@ -160,16 +161,16 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       }
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(
-            "Erweitert das horizontale 3D-Sichtfeld (Hor+). 2D-HUD und FMVs koennen bei "
-            "Nicht-16:9 gestreckt bleiben.");
+            "Expands horizontal 3D FOV (Hor+) and keeps 2D HUD icons unstretched. Videos and "
+            "2D-only menus remain 16:9.");
       }
 
       ImGui::Spacing();
       ImGui::Separator();
       ImGui::Spacing();
 
-      // 3. Language selector (En, Fr, De, Es, It)
-      ImGui::TextUnformatted("Sprache (En / Fr / De / Es / It)");
+      // 4. Language selector (En, Fr, De, Es, It)
+      ImGui::TextUnformatted("Language (En / Fr / De / Es / It)");
       const char* current_label = config::GameLanguageLabel(g_ctx.config.language);
       ImGui::SetNextItemWidth(-1.0f);
       if (ImGui::BeginCombo("##LanguageCombo", current_label)) {
@@ -178,7 +179,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
           if (ImGui::Selectable(config::GameLanguageLabel(lang), selected)) {
             if (g_ctx.config.language != lang) {
               g_ctx.config.language = lang;
-              SaveNow("Sprache gespeichert (Neustart erforderlich).");
+              SaveNow("Language saved (restart required).");
             }
           }
           if (selected) {
@@ -194,16 +195,16 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       if (lang_restart_needed || res_restart_needed) {
         ImGui::Spacing();
         ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.25f, 1.0f),
-                           "Neustart erforderlich, um Aenderungen anzuwenden:");
+                           "Restart required to apply changes:");
         if (res_restart_needed) {
-          ImGui::BulletText("Aufloesung: %s",
+          ImGui::BulletText("Resolution: %s",
                             config::ResolutionScaleLabel(g_ctx.config.resolution_scale));
         }
         if (lang_restart_needed) {
-          ImGui::BulletText("Sprache: %s", config::GameLanguageLabel(g_ctx.config.language));
+          ImGui::BulletText("Language: %s", config::GameLanguageLabel(g_ctx.config.language));
         }
         if (g_ctx.request_restart &&
-            ImGui::Button("Jetzt neu starten & Aenderungen anwenden", ImVec2(-1.0f, 0.0f))) {
+            ImGui::Button("Restart Now & Apply Changes", ImVec2(-1.0f, 0.0f))) {
           g_ctx.request_restart();
           open = false;
         }
@@ -218,7 +219,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
       ImGui::Separator();
       ImGui::Spacing();
 
-      if (ImGui::Button("Schliessen (F2 / Esc)", ImVec2(-1.0f, 0.0f))) {
+      if (ImGui::Button("Close (F2 / Esc)", ImVec2(-1.0f, 0.0f))) {
         open = false;
       }
     }
@@ -235,7 +236,7 @@ class SettingsOverlay final : public rex::ui::DialogBase {
     if (config::SaveUserConfig(g_ctx.config_path, g_ctx.config, &err)) {
       status_msg_ = ok_msg;
     } else {
-      status_msg_ = "Fehler beim Speichern: " + err;
+      status_msg_ = "Failed to save: " + err;
     }
   }
 
