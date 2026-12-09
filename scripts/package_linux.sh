@@ -149,18 +149,19 @@ if [[ "${LIB_COUNT}" -eq 0 ]]; then
   rmdir "${STAGE_DIR}/lib"
 fi
 
-# Validate and copy unified recomplauncher.json verbatim
-python3 - "${REPO_ROOT}/recomplauncher.json" <<'EOF'
+# Validate and copy unified recomplauncher.json (normalized to LF)
+python3 - "${REPO_ROOT}/recomplauncher.json" "${STAGE_DIR}/recomplauncher.json" <<'EOF'
 import json, sys
 from pathlib import Path
 
-data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+raw = Path(sys.argv[1]).read_bytes().replace(b"\r\n", b"\n")
+data = json.loads(raw.decode("utf-8"))
 assert "linux" in data.get("system", {}), "recomplauncher.json missing system.linux"
 assert "StrangleholdRecomp" in data.get("start", {}).get("program", []), "start.program missing StrangleholdRecomp"
 assert "StrangleholdRecomp" in data.get("prepare", {}).get("program", []), "prepare.program missing StrangleholdRecomp"
 assert data.get("prepare", {}).get("done") == ["{data}/build/build_version.txt"], "prepare.done must only check {data}/build/build_version.txt"
+Path(sys.argv[2]).write_bytes(raw)
 EOF
-cp "${REPO_ROOT}/recomplauncher.json" "${STAGE_DIR}/recomplauncher.json"
 chmod 0644 "${STAGE_DIR}/recomplauncher.json"
 
 cp "${REPO_ROOT}/README.md" "${STAGE_DIR}/README.md"

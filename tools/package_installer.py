@@ -16,6 +16,7 @@ recompiled C++, local_game_data/, config.toml, or prebuilt stranglehold.exe.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 import tarfile
@@ -84,6 +85,13 @@ def audit_and_collect(repo_root: Path) -> list[tuple[Path, str]]:
     return items
 
 
+def read_normalized_manifest(repo_root: Path) -> bytes:
+    manifest_fp = repo_root / "recomplauncher.json"
+    if not manifest_fp.is_file():
+        raise FileNotFoundError(f"Required release file missing: {manifest_fp}")
+    return manifest_fp.read_bytes().replace(b"\r\n", b"\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Package Clean-Room StrangleholdRecomp release.")
     parser.add_argument(
@@ -136,19 +144,17 @@ def main() -> int:
     out_archive.parent.mkdir(parents=True, exist_ok=True)
 
     if is_linux:
-        manifest_fp = repo_root / "recomplauncher.json"
-        if not manifest_fp.is_file():
-            raise FileNotFoundError(f"Required release file missing: {manifest_fp}")
+        manifest_bytes = read_normalized_manifest(repo_root)
         with tarfile.open(out_archive, "w:gz") as tf:
             ti_exe = tf.gettarinfo(str(setup_exe), arcname="StrangleholdRecomp")
             ti_exe.mode = 0o755
             with open(setup_exe, "rb") as fp:
                 tf.addfile(ti_exe, fp)
 
-            ti_json = tf.gettarinfo(str(manifest_fp), arcname="recomplauncher.json")
+            ti_json = tarfile.TarInfo("recomplauncher.json")
+            ti_json.size = len(manifest_bytes)
             ti_json.mode = 0o644
-            with open(manifest_fp, "rb") as fp:
-                tf.addfile(ti_json, fp)
+            tf.addfile(ti_json, io.BytesIO(manifest_bytes))
 
             readme_fp = repo_root / "README.md"
             if not readme_fp.is_file():
@@ -164,18 +170,21 @@ def main() -> int:
                     entry_count += 1
         exe_label = "StrangleholdRecomp"
     else:
+        manifest_bytes = read_normalized_manifest(repo_root)
         with zipfile.ZipFile(out_archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             zf.write(setup_exe, "StrangleholdRecomp.exe")
+            zf.writestr("recomplauncher.json", manifest_bytes)
             if args.include_sources:
                 for fp, arcname in clean_items:
+                    if arcname == "recomplauncher.json":
+                        continue
                     zf.write(fp, arcname)
                 entry_count = len(clean_items)
             else:
-                for name in ("recomplauncher.json", "README.md"):
-                    fp = repo_root / name
-                    if not fp.is_file():
-                        raise FileNotFoundError(f"Required release file missing: {fp}")
-                    zf.write(fp, name)
+                readme_fp = repo_root / "README.md"
+                if not readme_fp.is_file():
+                    raise FileNotFoundError(f"Required release file missing: {readme_fp}")
+                zf.write(readme_fp, "README.md")
                 entry_count = 2
         exe_label = "StrangleholdRecomp.exe"
 

@@ -213,7 +213,8 @@ jobs:
           import json
           from pathlib import Path
           staged = Path('/tmp/smoke-check/recomplauncher.json').read_bytes()
-          repo = Path('recomplauncher.json').read_bytes()
+          repo = Path('recomplauncher.json').read_bytes().replace(b'\r\n', b'\n')
+          assert b'\r\n' not in staged, 'staged recomplauncher.json contains CRLF'
           assert staged == repo, 'staged recomplauncher.json differs from repo manifest'
           d = json.loads(staged.decode('utf-8'))
           assert d['format'] == 1
@@ -257,7 +258,7 @@ jobs:
           ls -lh dist/StrangleholdRecomp-*-Windows-x64.zip
           ls -lh dist/StrangleholdRecomp-*-Linux-x86_64.tar.gz
           python3 - <<'EOF'
-          import glob, tarfile, zipfile
+          import glob, hashlib, tarfile, zipfile
           win_zip = sorted(glob.glob('dist/StrangleholdRecomp-*-Windows-x64.zip'))[0]
           lin_tar = sorted(glob.glob('dist/StrangleholdRecomp-*-Linux-x86_64.tar.gz'))[0]
           with zipfile.ZipFile(win_zip) as zf:
@@ -265,7 +266,12 @@ jobs:
           with tarfile.open(lin_tar, 'r:gz') as tf:
               member = next(m for m in tf.getmembers() if m.name in ('recomplauncher.json', './recomplauncher.json'))
               lin_manifest = tf.extractfile(member).read()
-          assert win_manifest == lin_manifest, 'Windows and Linux recomplauncher.json differ!'
+          assert b'\r\n' not in win_manifest, 'Windows recomplauncher.json contains CRLF'
+          assert win_manifest == lin_manifest, (
+              f"Windows ({len(win_manifest)}B, {hashlib.sha256(win_manifest).hexdigest()}) "
+              f"and Linux ({len(lin_manifest)}B, {hashlib.sha256(lin_manifest).hexdigest()}) "
+              "recomplauncher.json differ!"
+          )
           print('Verified identical recomplauncher.json in both release archives.')
           EOF
 
