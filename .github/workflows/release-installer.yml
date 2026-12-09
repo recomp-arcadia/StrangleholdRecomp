@@ -53,7 +53,7 @@ jobs:
       - name: Validate recomplauncher.json
         shell: pwsh
         run: |
-          python -c "import json; d=json.load(open('recomplauncher.json', encoding='utf-8')); assert d['format']==1 and d['repo']=='recomp-arcadia/StrangleholdRecomp'; print('recomplauncher.json OK')"
+          python -c "import json; d=json.load(open('recomplauncher.json', encoding='utf-8')); assert d['format']==1 and d['repo']=='recomp-arcadia/StrangleholdRecomp' and d['start']['program']==['StrangleholdRecomp.exe','StrangleholdRecomp'] and d['prepare']['program']==['StrangleholdRecomp.exe','StrangleholdRecomp'] and d['prepare']['done']==['{data}/build/build_version.txt'] and 'windows' in d['system'] and 'linux' in d['system'] and '.exe' not in d['exit_codes']['3']; print('recomplauncher.json OK')"
 
       - name: Set up MSVC Developer Environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -161,7 +161,7 @@ jobs:
 
       - name: Validate recomplauncher.json
         run: |
-          python3 -c "import json; d=json.load(open('recomplauncher.json', encoding='utf-8')); assert d['format']==1 and d['repo']=='recomp-arcadia/StrangleholdRecomp' and 'linux' in d['system']; print('recomplauncher.json OK')"
+          python3 -c "import json; d=json.load(open('recomplauncher.json', encoding='utf-8')); assert d['format']==1 and d['repo']=='recomp-arcadia/StrangleholdRecomp' and d['start']['program']==['StrangleholdRecomp.exe','StrangleholdRecomp'] and d['prepare']['program']==['StrangleholdRecomp.exe','StrangleholdRecomp'] and d['prepare']['done']==['{data}/build/build_version.txt'] and 'windows' in d['system'] and 'linux' in d['system'] and '.exe' not in d['exit_codes']['3']; print('recomplauncher.json OK')"
 
       - name: Configure CMake (Installer-Only, Clean-Room)
         run: |
@@ -211,10 +211,18 @@ jobs:
           /tmp/smoke-check/StrangleholdRecomp --help
           python3 - <<'EOF'
           import json
-          d = json.load(open('/tmp/smoke-check/recomplauncher.json', encoding='utf-8'))
-          assert d['start']['program'] == ['StrangleholdRecomp']
-          assert '{data}/build/stranglehold' in d['prepare']['done']
-          assert 'linux' in d['system']
+          from pathlib import Path
+          staged = Path('/tmp/smoke-check/recomplauncher.json').read_bytes()
+          repo = Path('recomplauncher.json').read_bytes()
+          assert staged == repo, 'staged recomplauncher.json differs from repo manifest'
+          d = json.loads(staged.decode('utf-8'))
+          assert d['format'] == 1
+          assert d['repo'] == 'recomp-arcadia/StrangleholdRecomp'
+          assert d['start']['program'] == ['StrangleholdRecomp.exe', 'StrangleholdRecomp']
+          assert d['prepare']['program'] == ['StrangleholdRecomp.exe', 'StrangleholdRecomp']
+          assert d['prepare']['done'] == ['{data}/build/build_version.txt']
+          assert 'windows' in d['system'] and 'linux' in d['system']
+          assert '.exe' not in d['exit_codes']['3']
           print('Smoke-check recomplauncher.json OK')
           EOF
 
@@ -248,6 +256,18 @@ jobs:
         run: |
           ls -lh dist/StrangleholdRecomp-*-Windows-x64.zip
           ls -lh dist/StrangleholdRecomp-*-Linux-x86_64.tar.gz
+          python3 - <<'EOF'
+          import glob, tarfile, zipfile
+          win_zip = sorted(glob.glob('dist/StrangleholdRecomp-*-Windows-x64.zip'))[0]
+          lin_tar = sorted(glob.glob('dist/StrangleholdRecomp-*-Linux-x86_64.tar.gz'))[0]
+          with zipfile.ZipFile(win_zip) as zf:
+              win_manifest = zf.read('recomplauncher.json')
+          with tarfile.open(lin_tar, 'r:gz') as tf:
+              member = next(m for m in tf.getmembers() if m.name in ('recomplauncher.json', './recomplauncher.json'))
+              lin_manifest = tf.extractfile(member).read()
+          assert win_manifest == lin_manifest, 'Windows and Linux recomplauncher.json differ!'
+          print('Verified identical recomplauncher.json in both release archives.')
+          EOF
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

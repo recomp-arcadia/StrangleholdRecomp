@@ -18,15 +18,14 @@
     }
   ],
   "start": {
-    "program": ["StrangleholdRecomp.exe"],
+    "program": ["StrangleholdRecomp.exe", "StrangleholdRecomp"],
     "args": ["--play", "--game={input:game}", "--data={data}"]
   },
   "prepare": {
-    "program": ["StrangleholdRecomp.exe"],
+    "program": ["StrangleholdRecomp.exe", "StrangleholdRecomp"],
     "args": ["--prepare", "--game={input:game}", "--data={data}"],
     "label": "Recompiling Stranglehold from your Xbox 360 copy",
     "done": [
-      "{data}/build/stranglehold.exe",
       "{data}/build/build_version.txt"
     ]
   },
@@ -137,7 +136,7 @@
   ],
   "exit_codes": {
     "2": "Your Stranglehold game files could not be validated. Check your ISO or extracted folder in Easy Setup.",
-    "3": "Stranglehold has not been built yet. Run Set Up to compile stranglehold.exe from your copy."
+    "3": "Stranglehold has not been built yet. Run Set Up to compile stranglehold from your copy."
   },
   "system": {
     "windows": {

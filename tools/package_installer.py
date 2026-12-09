@@ -16,8 +16,6 @@ recompiled C++, local_game_data/, config.toml, or prebuilt stranglehold.exe.
 from __future__ import annotations
 
 import argparse
-import io
-import json
 import os
 import sys
 import tarfile
@@ -86,21 +84,6 @@ def audit_and_collect(repo_root: Path) -> list[tuple[Path, str]]:
     return items
 
 
-def make_linux_recomplauncher_json(src_path: Path) -> bytes:
-    data = json.loads(src_path.read_text(encoding="utf-8"))
-    data["start"]["program"] = ["StrangleholdRecomp"]
-    data["prepare"]["program"] = ["StrangleholdRecomp"]
-    data["prepare"]["done"] = [
-        "{data}/build/stranglehold",
-        "{data}/build/build_version.txt",
-    ]
-    if "exit_codes" in data and "3" in data["exit_codes"]:
-        data["exit_codes"]["3"] = (
-            "Stranglehold has not been built yet. Run Set Up to compile stranglehold from your copy."
-        )
-    return (json.dumps(data, indent=2) + "\n").encode("utf-8")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Package Clean-Room StrangleholdRecomp release.")
     parser.add_argument(
@@ -153,17 +136,19 @@ def main() -> int:
     out_archive.parent.mkdir(parents=True, exist_ok=True)
 
     if is_linux:
-        linux_manifest = make_linux_recomplauncher_json(repo_root / "recomplauncher.json")
+        manifest_fp = repo_root / "recomplauncher.json"
+        if not manifest_fp.is_file():
+            raise FileNotFoundError(f"Required release file missing: {manifest_fp}")
         with tarfile.open(out_archive, "w:gz") as tf:
             ti_exe = tf.gettarinfo(str(setup_exe), arcname="StrangleholdRecomp")
             ti_exe.mode = 0o755
             with open(setup_exe, "rb") as fp:
                 tf.addfile(ti_exe, fp)
 
-            ti_json = tarfile.TarInfo("recomplauncher.json")
-            ti_json.size = len(linux_manifest)
+            ti_json = tf.gettarinfo(str(manifest_fp), arcname="recomplauncher.json")
             ti_json.mode = 0o644
-            tf.addfile(ti_json, io.BytesIO(linux_manifest))
+            with open(manifest_fp, "rb") as fp:
+                tf.addfile(ti_json, fp)
 
             readme_fp = repo_root / "README.md"
             if not readme_fp.is_file():

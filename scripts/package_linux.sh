@@ -149,26 +149,18 @@ if [[ "${LIB_COUNT}" -eq 0 ]]; then
   rmdir "${STAGE_DIR}/lib"
 fi
 
-# Generate Linux-adapted recomplauncher.json
-python3 - "${REPO_ROOT}/recomplauncher.json" "${STAGE_DIR}/recomplauncher.json" <<'EOF'
+# Validate and copy unified recomplauncher.json verbatim
+python3 - "${REPO_ROOT}/recomplauncher.json" <<'EOF'
 import json, sys
 from pathlib import Path
 
-src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-data = json.loads(src.read_text(encoding="utf-8"))
+data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 assert "linux" in data.get("system", {}), "recomplauncher.json missing system.linux"
-data["start"]["program"] = ["StrangleholdRecomp"]
-data["prepare"]["program"] = ["StrangleholdRecomp"]
-data["prepare"]["done"] = [
-    "{data}/build/stranglehold",
-    "{data}/build/build_version.txt",
-]
-if "exit_codes" in data and "3" in data["exit_codes"]:
-    data["exit_codes"]["3"] = (
-        "Stranglehold has not been built yet. Run Set Up to compile stranglehold from your copy."
-    )
-dst.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+assert "StrangleholdRecomp" in data.get("start", {}).get("program", []), "start.program missing StrangleholdRecomp"
+assert "StrangleholdRecomp" in data.get("prepare", {}).get("program", []), "prepare.program missing StrangleholdRecomp"
+assert data.get("prepare", {}).get("done") == ["{data}/build/build_version.txt"], "prepare.done must only check {data}/build/build_version.txt"
 EOF
+cp "${REPO_ROOT}/recomplauncher.json" "${STAGE_DIR}/recomplauncher.json"
 chmod 0644 "${STAGE_DIR}/recomplauncher.json"
 
 cp "${REPO_ROOT}/README.md" "${STAGE_DIR}/README.md"
